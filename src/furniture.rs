@@ -13,7 +13,7 @@ pub fn quotas(area: usize) -> (usize, usize, usize, usize) {
     (
         (2 + area.div_ceil(22)).max(4),
         if area >= 60 { 4 } else { 3 },
-        (area * 18).div_ceil(100),
+        (area * 30).div_ceil(100),
         area.div_ceil(55),
     )
 }
@@ -55,6 +55,7 @@ struct Set<'a> {
     tables: Cells,
     seats: usize,
     touches: usize,
+    entry: Option<P>,
 }
 fn shift(p: P, x: i32, y: i32, z: i32, n: usize) -> P {
     plus(p, rot([x, y, z], n))
@@ -87,6 +88,7 @@ impl<'a> Set<'a> {
             tables: Cells::new(),
             seats: 0,
             touches: 0,
+            entry: q.map(|q| q.entry),
         }
     }
     fn at(&self, x: i32, z: i32) -> P {
@@ -107,12 +109,19 @@ impl<'a> Set<'a> {
             .len()
     }
     fn place(&mut self, key: &'static str, role: &'static str, center: P, n: usize) -> bool {
-        let service = matches!(key, "pc" | "healer");
+        let service = matches!(key, "pc" | "healer" | "doll");
         let asset = media::get(key).ok();
         if asset.is_none() && !service {
             return false;
         }
-        let layer = asset.map_or("equipment", |a| a.layer.as_str());
+        let layer = asset.map_or(
+            if key == "doll" {
+                "tabletop"
+            } else {
+                "equipment"
+            },
+            |a| a.layer.as_str(),
+        );
         let [w, _, d] = asset.map_or([1, 1, 1], |a| a.size);
         let p = shift(center, -((w - 1) / 2), 0, -((d - 1) / 2), n);
         if !inside(self.z.b, p) || self.volume.contains(&p) {
@@ -137,6 +146,11 @@ impl<'a> Set<'a> {
             {
                 return false;
             }
+            if layer == "ceiling"
+                && (!crate::aesthetic::ceiling(&self.shell.grid, v) || v[1] < self.focal[1] + 2)
+            {
+                return false;
+            }
             if layer == "wall" && !style::wall(&self.shell.grid, plus(v, back)) {
                 return false;
             }
@@ -149,6 +163,10 @@ impl<'a> Set<'a> {
             if matches!(layer, "floor" | "equipment" | "wall") && v[1] < at[1] + 2 {
                 blocks.insert(at);
             }
+        }
+        if layer == "floor" && (self.floor.len() + footprint.len()) * 100 > self.z.cells.len() * 45
+        {
+            return false;
         }
         if !blocks.is_disjoint(&self.access) || !blocks.is_disjoint(&self.protected) {
             return false;
@@ -415,13 +433,118 @@ impl<'a> Set<'a> {
             }
         }
     }
+    fn edge(&mut self, key: &'static str, role: &'static str, goal: P) -> bool {
+        let mut sites = self
+            .z
+            .cells
+            .iter()
+            .copied()
+            .filter(|&p| crate::aesthetic::perimeter(self.z, p))
+            .collect::<Vec<_>>();
+        sites.sort_by_key(|&p| distance(p, goal));
+        for p in sites {
+            let n = self.facing(p);
+            for dir in [n, (n + 1) % 4, (n + 3) % 4] {
+                if self.place(key, role, p, dir) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    fn accents(&mut self, primary: bool, plush: bool) -> bool {
+        let mut f = self.z.cells.iter().copied().collect::<Vec<_>>();
+        f.sort_by_key(|&p| distance(p, self.focal));
+        if !self
+            .objects
+            .iter()
+            .any(|o| matches!(o.key, "mat" | "runner"))
+        {
+            let mut ok = false;
+            for &p in f.iter().take(17) {
+                if (0..4).any(|n| self.place("runner", "rug", p, n)) {
+                    ok = true;
+                    break;
+                }
+            }
+            if !ok {
+                return false;
+            }
+        }
+        for item in self
+            .objects
+            .clone()
+            .into_iter()
+            .filter(|o| matches!(o.key, "pc" | "healer"))
+        {
+            let front = shift(item.p, 0, 0, -1, item.n);
+            if !self.objects.iter().any(|o| {
+                matches!(o.key, "mat" | "runner")
+                    && distance(o.p, front) <= 4
+                    && distance(o.p, item.p) <= 9
+            }) && !(0..4).any(|n| self.place("mat", "service_rug", front, n))
+            {
+                return false;
+            }
+            if !self
+                .objects
+                .iter()
+                .any(|o| o.key == "plant" && distance(o.p, item.p) <= 5)
+            {
+                let mut sites = f.clone();
+                sites.sort_by_key(|&p| distance(p, item.p));
+                if !sites
+                    .into_iter()
+                    .take_while(|&p| distance(p, item.p) <= 5)
+                    .any(|p| self.place("plant", "plant", p, self.facing(p)))
+                {
+                    return false;
+                }
+            }
+        }
+        if !primary {
+            return true;
+        }
+        let goal = self.at(-3, -3);
+        if !self.edge("tower", "tall_storage", goal) {
+            return false;
+        }
+        let tower = self.objects.last().unwrap().p;
+        if !self.edge("plant", "plant", tower) {
+            return false;
+        }
+        // One two-cell worktop for a single figure. Never stack it on sideboards,
+        // kitchen prep or an unscreened floor position.
+        if plush {
+            if !self.edge("table", "display_desk", self.at(3, -2)) {
+                return false;
+            }
+            let p = self.objects.last().unwrap().p;
+            let doll = plus(p, [0, 1, 0]);
+            if !self.place("doll", "pokedoll", doll, self.facing(p)) {
+                return false;
+            }
+        }
+        if !self.edge("endtable", "endtable", tower) {
+            return false;
+        }
+        let t = self.objects.last().unwrap().p;
+        if !self.place("flowers", "table_detail", plus(t, [0, 1, 0]), self.turn) {
+            return false;
+        }
+        let top = self.z.b[4];
+        f.sort_by_key(|&p| distance(p, tower));
+        f.iter()
+            .any(|&p| self.place("vine", "hanging_plant", [p[0], top, p[2]], self.turn))
+    }
+
     fn add_detail(&mut self, typ: &str) {
         self.satellite();
         // Furnish the quietest unclaimed corners as small, purpose-specific pairs.
         let area = self.z.cells.len();
         let (minimum, variety, coverage, _) = quotas(area);
         let goal = minimum + usize::from(area >= 49);
-        let desired = (area * if self.z.kind == "training" { 19 } else { 25 }).div_ceil(100);
+        let desired = (area * 34).div_ceil(100);
         let mut extras = match self.z.kind.as_str() {
             "sleep" => vec![
                 ("table", "vanity"),
@@ -495,7 +618,7 @@ impl<'a> Set<'a> {
             let mut added = false;
             extras.sort_by_key(|&(key, _)| self.objects.iter().filter(|o| o.key == key).count());
             'search: for &(key, role) in &extras {
-                if self.objects.iter().filter(|o| o.key == key).count() >= 2 + area / 100 {
+                if self.objects.iter().filter(|o| o.key == key).count() >= 3 + area / 80 {
                     continue;
                 }
                 for &(_, p) in candidates.iter().take(32) {
@@ -516,7 +639,12 @@ impl<'a> Set<'a> {
         let area = self.z.cells.len();
         let mut tables = self.tables.iter().copied().collect::<Vec<_>>();
         tables.sort_by_key(|&p| distance(p, self.focal));
-        let mut decorated = Cells::new();
+        let mut decorated: Cells = self
+            .objects
+            .iter()
+            .filter(|o| matches!(o.key, "doll" | "flowers"))
+            .map(|o| plus(o.p, [0, -1, 0]))
+            .collect();
         let details = match self.z.kind.as_str() {
             "cooking" => ["bottles", "flowers", "tray"],
             "wash" | "laundry" => ["bottles", "flowers", "bottles"],
@@ -524,9 +652,21 @@ impl<'a> Set<'a> {
             "sleep" => ["flowers", "writing", "tray"],
             _ => ["tray", "flowers", "writing"],
         };
-        let mut index = 0;
+        let mut index = decorated.len();
+        let limit = match area {
+            0..=48 => 1,
+            49..=128 => 3,
+            _ => 5,
+        };
         for table in tables {
-            if index >= area.div_ceil(40).clamp(2, 5)
+            if decorated.contains(&table) {
+                continue;
+            }
+            let has_two = self.objects.iter().any(|o| {
+                matches!(o.key, "island" | "table" | "sideboard")
+                    && media::get(o.key).unwrap().volume(o.p, o.n).contains(&table)
+            });
+            if index >= limit
                 || layout::neighbors(table)
                     .iter()
                     .any(|p| decorated.contains(p))
@@ -534,7 +674,11 @@ impl<'a> Set<'a> {
                 continue;
             }
             if self.place(
-                details[index % 3],
+                if has_two {
+                    details[index % 3]
+                } else {
+                    "flowers"
+                },
                 "table_detail",
                 plus(table, [0, 1, 0]),
                 self.turn,
@@ -596,6 +740,12 @@ impl<'a> Set<'a> {
                 .iter()
                 .any(|p| (2 * p[0] - cx).abs() <= 3 && (2 * p[2] - cz).abs() <= 3);
         centered
+            && self.entry.is_none_or(|entry| {
+                crate::aesthetic::visible(self.shell, self.z, entry, self.focal, &self.volume)
+                    && crate::aesthetic::transit(
+                        self.shell, self.z, entry, self.focal, self.turn, &self.walk,
+                    )
+            })
             && self.count() >= minimum
             && self.variety() >= variety
             && self.floor.len() >= coverage
@@ -617,6 +767,7 @@ fn compose<'a>(
     q: Option<&Quality>,
     pc: bool,
     heal: bool,
+    primary: bool,
 ) -> Res<Set<'a>> {
     let [x, k] = layout::center(z.b);
     let mut centers = z
@@ -651,7 +802,17 @@ fn compose<'a>(
             {
                 continue;
             }
+            if !group.accents(
+                primary,
+                q.is_some_and(|q| q.mods.contains("pokeblocks"))
+                    && crate::aesthetic::doll_room(&z.kind),
+            ) {
+                continue;
+            }
             group.add_detail(typ);
+            if primary && !group.objects.iter().any(|o| o.role == "wall_detail") {
+                continue;
+            }
             metrics = metrics.max((
                 group.count(),
                 group.variety(),
@@ -678,7 +839,10 @@ pub fn furnish(
         return Err("Immersive Furniture required. No vanilla furniture fallback.".into());
     }
     let has_mod = q.is_some_and(|q| q.mods.contains("cobblemon"));
-    let core = matches!(typ, "研究所" | "research" | "pokecenter" | "宝可梦中心");
+    let core = matches!(
+        typ,
+        "研究所" | "research" | "pokecenter" | "宝可梦中心" | "public" | "公共服务"
+    );
     if core && !has_mod {
         return Err("core service requires Cobblemon".into());
     }
@@ -688,9 +852,10 @@ pub fn furnish(
         .collect::<Vec<_>>();
     let pc_zone = ordered
         .iter()
-        .filter(|(_, z)| style::eligible_pc(&z.kind))
+        .filter(|(_, z)| style::eligible_pc(&z.kind) && (z.kind != "counter" || core))
         .min_by_key(|(_, z)| match z.kind.as_str() {
             "care" => 0,
+            "counter" if core => 0,
             "study" => 1,
             "reading" => 2,
             _ => 3,
@@ -720,6 +885,7 @@ pub fn furnish(
     let mut circulation = vec![];
     let mut summaries = BTreeMap::<String, usize>::new();
     for r in rooms {
+        let palette = crate::aesthetic::finishes(s, r, typ)?;
         let mut walk = r.cells.clone();
         let mut access = Cells::new();
         for z in &r.zones {
@@ -730,6 +896,7 @@ pub fn furnish(
                 q,
                 pc && pc_zone == Some(&z.id),
                 healer && heal_zone == Some(&z.id),
+                r.zones[0].id == z.id,
             )?;
             let a = s
                 .anchors
@@ -743,6 +910,7 @@ pub fn furnish(
                 let asset = media::get(key).ok();
                 let face = media::DIR[n];
                 let blocks = match key {
+                    "doll" => vec![(p, format!("{}[facing={face}]", crate::aesthetic::doll(typ)))],
                     "pc" => vec![
                         (
                             p,
@@ -764,10 +932,18 @@ pub fn furnish(
                 }
                 for (at, b) in blocks {
                     let id = format!("{}.{}", z.id, ids.len());
-                    let layer = asset.map_or(if at == p { "floor" } else { "pc_upper" }, |m| {
-                        m.layer.as_str()
-                    });
+                    let layer = asset.map_or(
+                        if key == "doll" {
+                            "tabletop"
+                        } else if at == p {
+                            "floor"
+                        } else {
+                            "pc_upper"
+                        },
+                        |m| m.layer.as_str(),
+                    );
                     let mut meta = json!({"room":r.id,"zone":z.id,"role":if asset.is_none()&&p!=at{"pc_display"}else{role},"master":p,"layer":layer,"focal":set.focal,"offset":delta(at,a.position),"rotation_degrees":n*90});
+                    meta["palette"] = palette.clone();
                     if let Some(asset) = asset {
                         meta["model"] = asset.stamp(key);
                     }
@@ -779,7 +955,7 @@ pub fn furnish(
             access.extend(&set.access);
             arrangements.push(json!({"zone":z.id,"pieces":set.count(),"models":set.variety(),"floor_cells":set.floor.len(),"accents":set.touches}));
             zones.push(json!({"zone_id":z.id,"room_id":r.id,"theme":z.kind,"bounds":z.b,"center_xz_twice":layout::center(z.b),
-                "anchor_id":a.anchor_id,"focal":set.focal,"primary":set.objects.first().map_or("transition",|o|o.role),"access":set.access,"operation_ids":ids}));
+                "anchor_id":a.anchor_id,"focal":set.focal,"orientation":set.turn,"primary":set.objects.first().map_or("transition",|o|o.role),"access":set.access,"operation_ids":ids}));
         }
         if walk.is_empty() || connected(&walk) != walk || !access.is_subset(&walk) {
             return Err(format!("{} disconnected across clusters", r.id));

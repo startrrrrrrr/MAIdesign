@@ -182,7 +182,11 @@ impl Request {
                 .iter()
                 .map(|&k| (k.into(), Value::Bool(false)))
                 .collect::<serde_json::Map<_, _>>();
-            reviews.push(json!({"slot":f.slot,"sha256":sha,"checks":checks,"observations":""}));
+            let mut item = json!({"slot":f.slot,"sha256":sha,"checks":checks,"observations":""});
+            if f.checks.contains(&"color_area") {
+                item["color_grid"] = json!(vec![".........."; 10]);
+            }
+            reviews.push(item);
         }
         if !errors.is_empty() {
             return Err(format!(
@@ -215,6 +219,9 @@ impl Request {
                 .iter()
                 .find(|q| q["slot"] == r["slot"])
                 .ok_or_else(|| format!("missing review for {}", r["slot"]))?;
+            if r.get("color_grid").is_some() {
+                crate::aesthetic::review_grid(row)?;
+            }
             let note = row["observations"].as_str().unwrap_or("").trim();
             if row["sha256"] != r["sha256"]
                 || note.is_empty()
@@ -334,9 +341,36 @@ fn interiors(base: &Path, s: &Shell, d: &Design, ext: &Value, recipe: &str) -> R
             .iter()
             .map(|z| json!({"theme":z.kind,"bounds":z.b,"furniture":crate::furniture::brief(&z.kind),"minimum_floor_pieces":if z.kind=="circulation"{0}else{crate::furniture::quotas(z.cells.len()).0}}))
             .collect::<Vec<_>>();
+        let mut checks = vec![
+            "room_identity",
+            "matches_shell",
+            "anchor_and_space",
+            "quiet_surfaces",
+            "layered_detail",
+            "immersive_only",
+            "no_dead_space",
+            "mod_functions",
+            "warmth_and_materials",
+            "doorway_focus",
+            "clear_view_cone",
+        ];
+        if r.kind != "passage" {
+            checks.extend([
+                "color_area",
+                "two_woods_max",
+                "accent_echoes",
+                "high_mid_low",
+                "four_layers",
+                "three_plant_levels",
+                "no_rainbow_flowers",
+                "tabletop_free",
+                "odd_grouping",
+                "doll_support",
+            ]);
+        }
         frames.push(Frame{slot:format!("room-{:03}",i+1),
-            prompt:format!("单独画一张 Minecraft 板块内部人视设计图，房间 {}，组团 {}。家具、地毯、壁饰和小摆件全部采用 Immersive Furniture。体现 {}，保留窗前、中心锚点和使用面。以素净大面衬托局部焦点，展示台面、壁饰、绿植、吊灯和合适的功能设施。过渡空间保持通畅。",layout::room_value(r),json!(groups),intent),
-            checks:vec!["room_identity","matches_shell","anchor_and_space","quiet_surfaces","layered_detail","immersive_only","no_dead_space","mod_functions","warmth_and_materials"]});
+            prompt:format!("单独画一张 Minecraft 板块内部人视设计图，房间 {}，组团 {}。家具、地毯、壁饰和小摆件全部采用 Immersive Furniture。体现 {}，保留窗前、中心锚点和使用面。以素净大面衬托局部焦点，展示台面、壁饰、绿植、吊灯和合适的功能设施。普通板块基底、主题、点缀按60/30/10，地沉墙明顶轻。地毯向心围合，推门见焦点，通行绕开视锥，主件占地30%到45%。高低轮廓、桌面花艺、落地植物和顶面垂藤，桌面至少留40%净空。点缀色两至三处呼应。过渡空间保持通畅。",layout::room_value(r),json!(groups),intent),
+            checks});
     }
     let stamp = digest(&json!([
         "mc-interior-v1",
@@ -369,7 +403,8 @@ fn geometry(s: &Shell, d: &Design) -> Res<Value> {
                 }
             }
         }
-        rooms.push(json!({"room":layout::room_value(&r),"free_floor_cells":r.cells,"openings_and_stairs":edges,
+        let finishes = crate::aesthetic::finishes(s, &r, &d.building_type)?;
+        rooms.push(json!({"palette":finishes,"room":layout::room_value(&r),"free_floor_cells":r.cells,"openings_and_stairs":edges,
             "clusters":r.zones.iter().map(|z|json!({"id":z.id,"theme":z.kind,"bounds":z.b,"center_xz_twice":layout::center(z.b)})).collect::<Vec<_>>()}));
     }
     Ok(
@@ -552,6 +587,15 @@ pub fn execute(args: Job) -> Res<Value> {
     let check = args.phase == Phase::Check;
     report["tool_version"] = json!(env!("CARGO_PKG_VERSION"));
     report["acceptance"] = finish_checks;
+    report["acceptance"]["visual_area_samples"] = json!(
+        reviewed["views"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r.get("color_grid").is_some())
+            .map(crate::aesthetic::review_grid)
+            .collect::<Res<Vec<_>>>()?
+    );
     report["views"] = json!({"exterior":digest(&approved),"interiors":digest(&reviewed),"required":seen.len(),"reviewer":"Dot"});
     report["output"] = json!(output);
     report["sha256"] = json!(hash(&raw));

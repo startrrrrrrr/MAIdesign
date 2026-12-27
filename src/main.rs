@@ -1,3 +1,4 @@
+mod aesthetic;
 mod base;
 mod codecs;
 mod contract;
@@ -245,6 +246,9 @@ fn apply(s: &Shell, patches: &[(&str, &Value)]) -> Res<Grid> {
                 return Err(error("invalid block"));
             }
             g.put(p, block)?;
+            if !fixture && aesthetic::is_doll(block) {
+                g.entity(p, block.split('[').next().unwrap(), BTreeMap::new())?;
+            }
             let id = match block.split('[').next().unwrap() {
                 "cobblemon:pc" if block.contains("part=bottom") => Some("cobblemon:pc"),
                 "cobblemon:healing_machine" => Some("cobblemon:healing_machine"),

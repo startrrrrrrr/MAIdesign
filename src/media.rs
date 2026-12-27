@@ -133,7 +133,7 @@ pub fn model(op: &Value) -> Res<(&'static Asset, usize)> {
 }
 pub fn embed(g: &mut Grid, p: P, op: &Value) -> Res<()> {
     let (a, n) = model(op)?;
-    let fields = a.fields()?;
+    let fields = crate::aesthetic::recolor(a.fields()?, &op["metadata"]["palette"])?;
     let data = BTreeMap::from([
         ("Furniture".into(), V::Compound(fields)),
         ("SubOffsetX".into(), V::Int(8)),
@@ -208,6 +208,9 @@ pub fn validate(s: &Shell, patch: &Value) -> Res<()> {
             }
             if at[1] == p[1] {
                 match a.layer.as_str() {
+                    "ceiling" if !crate::aesthetic::ceiling(&s.grid, at) => {
+                        return Err(format!("unsupported hanging foliage {at:?}"));
+                    }
                     "tabletop" => props.push((plus(at, [0, -1, 0]), group)),
                     "wall" if !crate::style::wall(&s.grid, plus(at, face)) => {
                         return Err(format!("{} missing wall support", a.name));

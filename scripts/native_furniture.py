@@ -186,6 +186,19 @@ def collection():
         b(ivory,0,0,1,32,.4,15)
         b(tone,1,.4,2,31,.6,14)
         for x in (3,28):b(ivory,x,.6,2,x+1,.7,14)
+    b=Design(pool,"vine","Suspended trailing ivy",(1,1,1),"living","ceiling").box
+    b(walnut,6,14,6,10,16,10)
+    for x in (4,11): b(wood,x,8,7,x+1,15,8)
+    b(kiln,4,6,4,12,10,12)
+    for x,z,h in ((3,4,3),(7,10,1),(11,6,4)):
+        b(sage,x,h,z,x+2,11,z+2)
+        b("moss_block",x-1,h+1,z-1,x+3,h+4,z+3)
+    b=Design(pool,"tower","Fluted linen tower",(1,3,1),"storage").box
+    b(walnut,1,0,1,15,4,15)
+    b(wood,1,4,2,15,41,15)
+    for x in range(2,15,2):b(oak,x,5,1,x+1,40,2)
+    b(brass,6,18,0,9,21,1)
+    b(walnut,0,41,1,16,43,16)
     public_range(pool)
     return pool
 

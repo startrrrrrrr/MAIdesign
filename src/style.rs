@@ -37,7 +37,9 @@ pub fn neutral(t: &str) -> bool {
 pub fn service(t: &str) -> bool {
     matches!(
         t,
-        "shop"
+        "public"
+            | "公共服务"
+            | "shop"
             | "商店"
             | "hotel"
             | "酒店"
@@ -116,16 +118,16 @@ fn palette(t: &str) -> (&'static str, &'static str, &'static str, f64, f64) {
 }
 pub fn intent(t: &str) -> Res<Value> {
     layout::missing(t, &[])?;
-    let (name, description, _, lo, hi) = palette(t);
+    let (name, description, ..) = palette(t);
     Ok(
-        json!({"profile":name,"intent":description,"fixture_family":if neutral(t){"neutral"}else{"warm"},"density_bounds":[lo.max(0.18),hi.min(0.45)],"density_basis":"floor model footprints only"}),
+        json!({"profile":name,"intent":description,"fixture_family":if neutral(t){"neutral"}else{"warm"},"palette":crate::aesthetic::palette(t),"density_bounds":[0.30,0.45],"density_basis":"floor model footprints only"}),
     )
 }
 fn name(s: &str) -> &str {
     s.split('[').next().unwrap_or("")
 }
 pub fn known_mod(s: &str) -> bool {
-    matches!(name(s), "cobblemon:pc" | "cobblemon:healing_machine")
+    crate::aesthetic::is_doll(s) || matches!(name(s), "cobblemon:pc" | "cobblemon:healing_machine")
 }
 fn base(p: P) -> P {
     [p[0], p[1] - 1, p[2]]
@@ -142,7 +144,7 @@ fn clear(g: &Grid, p: P) -> bool {
         || !g.mask.contains(&p)
             && (air(b) || b.contains("_carpet") || b.contains("_door[") && !b.contains("iron_door"))
 }
-fn stand(g: &Grid, p: P) -> bool {
+pub fn stand(g: &Grid, p: P) -> bool {
     let floor = g.get(base(p));
     inside(g.b, p)
         && (solid(floor) || floor.contains("_stairs["))
@@ -160,6 +162,9 @@ pub fn wall(g: &Grid, p: P) -> bool {
         .any(|k| spec.contains(k))
 }
 pub fn supported(s: &Shell, g: &Grid, p: P, op: &Value) -> Res<bool> {
+    if crate::aesthetic::is_doll(op["block"].as_str().unwrap_or("")) {
+        return Ok(g.get(base(p)).starts_with("immersive_furniture:"));
+    }
     if op["metadata"]["layer"] == "pc_upper" {
         return Ok(
             g.get(base(p)).starts_with("cobblemon:pc[") && g.get(base(p)).contains("part=bottom")
@@ -168,7 +173,7 @@ pub fn supported(s: &Shell, g: &Grid, p: P, op: &Value) -> Res<bool> {
     Ok(inside(g.b, base(p)) && solid(s.grid.get(base(p))))
 }
 pub fn eligible_pc(t: &str) -> bool {
-    matches!(t, "study" | "reading" | "sleep" | "care")
+    matches!(t, "study" | "reading" | "sleep" | "care" | "counter")
 }
 pub fn eligible_heal(t: &str) -> bool {
     matches!(t, "care" | "counter")
@@ -432,7 +437,7 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
                 if data
                     .get("Furniture")
                     .and_then(crate::nbt::NbtVal::as_compound)
-                    != Some(&asset.fields()?)
+                    != Some(&crate::aesthetic::recolor(asset.fields()?, &m["palette"])?)
                     || ["SubOffsetX", "SubOffsetY", "SubOffsetZ"]
                         .iter()
                         .enumerate()
@@ -522,7 +527,19 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
         return Err("objects outside a group".into());
     }
     let lanes = paths(s, &g, &rooms, q.entry, &targets)?;
-    let (_, _, _, lo, hi) = palette(&d.building_type);
+    let (lo, hi) = (0.30, 0.45);
+    let mut aesthetics = vec![];
+    for room in &rooms {
+        aesthetics.push(crate::aesthetic::audit_room(
+            s,
+            room,
+            &d.building_type,
+            q,
+            interior["operations"].as_array().unwrap(),
+            plan["furniture_zones"].as_array().unwrap(),
+            &g,
+        )?);
+    }
     let mut zones = vec![];
     let mut surfaces = vec![];
     let mut warnings = vec![];
@@ -584,7 +601,7 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
         if (home(&d.building_type)
             || matches!(
                 d.building_type.as_str(),
-                "research" | "研究所" | "pokecenter" | "宝可梦中心"
+                "research" | "研究所" | "pokecenter" | "宝可梦中心" | "public" | "公共服务"
             ))
             && !mandatory.contains("pc")
         {
@@ -610,6 +627,6 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
     }
     Ok(
         json!({"style":intent(&d.building_type)?,"art_director_review":warnings,"routes":{"entry":q.entry,"path_cells":lanes.len(),"reachable_use_positions":targets.len()},
-        "immersive_entities":roots,"proxy_blocks":proxy_count,"furniture_by_room":catalog,"vanilla_furniture":0,"facilities":facilities,"layers":all_layers,"zones":zones,"surfaces":surfaces,"planes":planes,"preserved_structure":true}),
+        "aesthetics":aesthetics,"immersive_entities":roots,"proxy_blocks":proxy_count,"furniture_by_room":catalog,"vanilla_furniture":0,"facilities":facilities,"layers":all_layers,"zones":zones,"surfaces":surfaces,"planes":planes,"preserved_structure":true}),
     )
 }

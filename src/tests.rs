@@ -267,7 +267,7 @@ fn strict_mounts_require_ceiling_support() {
 
 #[test]
 fn floor_quota_excludes_rugs_and_detail_layers() {
-    assert_eq!(furniture::quotas(81), (6, 4, 15, 2));
+    assert_eq!(furniture::quotas(81), (6, 4, 25, 2));
     assert_eq!(media::get("runner").unwrap().layer, "rug");
     assert_eq!(media::get("tray").unwrap().layer, "tabletop");
     assert_eq!(media::get("picture").unwrap().layer, "wall");
@@ -283,4 +283,20 @@ fn floor_quota_excludes_rugs_and_detail_layers() {
             1
         );
     }
+}
+
+#[test]
+fn palette_sampling_and_area_budgets_are_hard_gates() {
+    let mut grid = vec!["BBBBBBTTTT"; 10];
+    grid[0] = "BBBBBBAAAA";
+    grid[1] = "BBBBBBAATT";
+    grid[9] = "BBBBBBAAAA";
+    assert!(aesthetic::review_grid(&json!({"color_grid":grid})).is_ok());
+    grid[1] = "BBBBBBTTTT";
+    assert!(aesthetic::review_grid(&json!({"color_grid":grid})).is_err());
+    assert_eq!(furniture::quotas(100).2, 30);
+    assert!(aesthetic::table_fraction("doll") / 2. <= 0.6);
+    assert!(aesthetic::table_fraction("tray") > 0.6);
+    assert!(aesthetic::is_doll("pokeblocks:pokedoll_eevee[facing=east]"));
+    assert!(!aesthetic::is_doll("pokeblocks:gigantic_pokedoll_eevee"));
 }
