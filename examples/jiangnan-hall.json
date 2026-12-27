@@ -1,0 +1,5 @@
+{
+  "building_type": "cafe",
+  "rooms": [{"id":"hall","bounds":[23,7,23,33,13,33],"function":"dining"}],
+  "lighting": {"expand_mounts":true,"beam_slope":1.4}
+}

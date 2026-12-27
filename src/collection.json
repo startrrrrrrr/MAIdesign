@@ -1,0 +1,761 @@
+{
+  "armchair": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "content": -1,
+    "key": "b95bc38ae4faa165a58893bbf409a7397096c3017a1f4a57d993e87ce937c277",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Harbor reading chair",
+    "origin": "studio",
+    "sha256": "b95bc38ae4faa165a58893bbf409a7397096c3017a1f4a57d993e87ce937c277",
+    "size": [
+      2,
+      2,
+      2
+    ]
+  },
+  "bed": {
+    "bounds": [
+      0,
+      0,
+      0,
+      2,
+      1,
+      3
+    ],
+    "content": -1,
+    "key": "c64b9ea70c20b5d1566a1b5a712735de928721769f04fc74183d88e05c0f2f25",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Meadow quilt double bed",
+    "origin": "studio",
+    "sha256": "c64b9ea70c20b5d1566a1b5a712735de928721769f04fc74183d88e05c0f2f25",
+    "size": [
+      3,
+      2,
+      4
+    ]
+  },
+  "books": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "content": -1,
+    "key": "421dfded0d34f3753ec8dfe523d8f61f82d41b370f79d88e670ff2039be08c34",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Library with sliding doors",
+    "origin": "studio",
+    "sha256": "421dfded0d34f3753ec8dfe523d8f61f82d41b370f79d88e670ff2039be08c34",
+    "size": [
+      2,
+      2,
+      1
+    ]
+  },
+  "bottles": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "4df6b67243686ebf5cfbd48cd2f13f153a5598bf3b9dd32a8f56730880963a8a",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Ceramic cruets",
+    "origin": "studio",
+    "sha256": "4df6b67243686ebf5cfbd48cd2f13f153a5598bf3b9dd32a8f56730880963a8a",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "chair": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "2b68b75199234ee737dc9bdc51d76a8da5dd30b89f2c5be96010ac0cad9b92e2",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Elm cafe chair",
+    "origin": "studio",
+    "sha256": "2b68b75199234ee737dc9bdc51d76a8da5dd30b89f2c5be96010ac0cad9b92e2",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "cloud": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "key": "b75d47eb3b9748f75496c862130e0396b0fba71c9c50e8229d3b1252fb4948f1",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Ivory cushion chair",
+    "origin": "studio",
+    "sha256": "b75d47eb3b9748f75496c862130e0396b0fba71c9c50e8229d3b1252fb4948f1",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "coffee": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "914315b3c283521be55c8bfc0f9e2bda4374bb87e1a63b19d79a34e8690fa44a",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Rounded tea bench",
+    "origin": "studio",
+    "sha256": "914315b3c283521be55c8bfc0f9e2bda4374bb87e1a63b19d79a34e8690fa44a",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "display": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "key": "640b95b47b2391fefe1e5162c28826af47fc4682a2077c1a432b8ee0e84c637c",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Tea and pottery tower",
+    "origin": "studio",
+    "sha256": "640b95b47b2391fefe1e5162c28826af47fc4682a2077c1a432b8ee0e84c637c",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "endtable": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "9ed69a15a94c2c8361909456041fe5f5a6d85e94622e7466b48a8d881bd6985e",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Single drawer",
+    "origin": "studio",
+    "sha256": "9ed69a15a94c2c8361909456041fe5f5a6d85e94622e7466b48a8d881bd6985e",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "flowers": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "d41bff17f68c5767f82a81aec6ff47097ba57896571131ecb61c4a68b7f5e130",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Small arrangement",
+    "origin": "studio",
+    "sha256": "d41bff17f68c5767f82a81aec6ff47097ba57896571131ecb61c4a68b7f5e130",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "island": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "5ea673128cfa2b805fe4157eb2dcd9cf29023ea664401c6a5fa408e4ddc293f3",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Oak preparation island",
+    "origin": "studio",
+    "sha256": "5ea673128cfa2b805fe4157eb2dcd9cf29023ea664401c6a5fa408e4ddc293f3",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "mat": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "f7b216b3e9cc4eeece59b6c023f2e80ff3105d79b68fc37ebd65becc2e6e05b0",
+    "layer": "rug",
+    "lift": 8,
+    "light": 0,
+    "name": "Sage bath mat",
+    "origin": "studio",
+    "sha256": "f7b216b3e9cc4eeece59b6c023f2e80ff3105d79b68fc37ebd65becc2e6e05b0",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "mirror": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "1d4c497e8c8257505ec7a4c7173522060b525e5b0443aeee11fe4f1b16d53784",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Bevelled brass mirror",
+    "origin": "studio",
+    "sha256": "1d4c497e8c8257505ec7a4c7173522060b525e5b0443aeee11fe4f1b16d53784",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "nightstand": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "key": "30d6d2a71f8a88cf49c3dd902999052c0556e6620a9e930489f9bf011279a4be",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Maple bedside cabinet",
+    "origin": "studio",
+    "sha256": "30d6d2a71f8a88cf49c3dd902999052c0556e6620a9e930489f9bf011279a4be",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "oven": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "ca0db66183b7a2c4dc735719e4efc238c3f44c8bd4ed933a90219b259436e945",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Iron range",
+    "origin": "studio",
+    "sha256": "ca0db66183b7a2c4dc735719e4efc238c3f44c8bd4ed933a90219b259436e945",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "picture": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "0391ba6500949441e245269ccd489fa6ab1a445d1e8f6fb14c7e5be5abe76073",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Evening hills in oak",
+    "origin": "studio",
+    "sha256": "0391ba6500949441e245269ccd489fa6ab1a445d1e8f6fb14c7e5be5abe76073",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "plant": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "key": "89cd76de41c8fe2576d2d3eaea9043d54af0c5fa1d64aac19d45157cf90217fa",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Potted camellia",
+    "origin": "studio",
+    "sha256": "89cd76de41c8fe2576d2d3eaea9043d54af0c5fa1d64aac19d45157cf90217fa",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "reed": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "key": "9e3cba13600c5a7e7f6d74afee8a4eda46a2e60bf076ef197968b803846a2f1e",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Reed dining chair",
+    "origin": "studio",
+    "sha256": "9e3cba13600c5a7e7f6d74afee8a4eda46a2e60bf076ef197968b803846a2f1e",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "runner": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "81e07a15bb2e011871316423899f9cce34caf46716544e83b70300c6e733bf8f",
+    "layer": "rug",
+    "lift": 8,
+    "light": 0,
+    "name": "Saffron runner",
+    "origin": "studio",
+    "sha256": "81e07a15bb2e011871316423899f9cce34caf46716544e83b70300c6e733bf8f",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "settee": {
+    "bounds": [
+      0,
+      0,
+      0,
+      3,
+      1,
+      1
+    ],
+    "content": -1,
+    "key": "fccdeb51ffc0f3e3b1e4d3b205798886fac2eb508b5fbb1b888e401421f4921d",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Hemlock settle",
+    "origin": "studio",
+    "sha256": "fccdeb51ffc0f3e3b1e4d3b205798886fac2eb508b5fbb1b888e401421f4921d",
+    "size": [
+      4,
+      2,
+      2
+    ]
+  },
+  "shelf": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "58ebcefdc3a5c3ee6f37f89eb42fb10b3834d2adcdaaef02d311afa4a3a5e59a",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Hanging herb ledge",
+    "origin": "studio",
+    "sha256": "58ebcefdc3a5c3ee6f37f89eb42fb10b3834d2adcdaaef02d311afa4a3a5e59a",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "shower": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      2,
+      1
+    ],
+    "content": -1,
+    "key": "387292a9eede376bad781f90a0d56f24acf372c20fe0ea2a5effc812886b892f",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Rain shower with cedar slats",
+    "origin": "studio",
+    "sha256": "387292a9eede376bad781f90a0d56f24acf372c20fe0ea2a5effc812886b892f",
+    "size": [
+      2,
+      3,
+      2
+    ]
+  },
+  "sideboard": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "b308e6c3699bb241a5cb54281dbf64799ad1b680d4baaccf6854b645783a28af",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Linen sideboard",
+    "origin": "studio",
+    "sha256": "b308e6c3699bb241a5cb54281dbf64799ad1b680d4baaccf6854b645783a28af",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "sink": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "3176d4cdff5f0671a8a5e98da66a995cb8c8fe8d77302c5695c3114b7a32a022",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Enamel washstand",
+    "origin": "studio",
+    "sha256": "3176d4cdff5f0671a8a5e98da66a995cb8c8fe8d77302c5695c3114b7a32a022",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "sofa": {
+    "bounds": [
+      0,
+      0,
+      0,
+      2,
+      1,
+      1
+    ],
+    "content": -1,
+    "key": "5f496202a5e89775b28c41a0360097bb410d6e3471fdfa78ceec824733a3a7de",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Copper linen sofa",
+    "origin": "studio",
+    "sha256": "5f496202a5e89775b28c41a0360097bb410d6e3471fdfa78ceec824733a3a7de",
+    "size": [
+      3,
+      2,
+      2
+    ]
+  },
+  "table": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "cdb3b5774c3976bef1ae5f61adefd4ef02ff5b3cc17d4927938d82a964c5fa4e",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Trestle writing table",
+    "origin": "studio",
+    "sha256": "cdb3b5774c3976bef1ae5f61adefd4ef02ff5b3cc17d4927938d82a964c5fa4e",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "towels": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "2e77927f90e5c1f99a0ced810a284017291cc48445ed18dbf65069f1f1b2e1db",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Hanging linens",
+    "origin": "studio",
+    "sha256": "2e77927f90e5c1f99a0ced810a284017291cc48445ed18dbf65069f1f1b2e1db",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "tray": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "a2cf93ad424a7960634c73f3f1a66fa4b28cd6eb84f58f8e8d2df5ffddd598db",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Breakfast tray",
+    "origin": "studio",
+    "sha256": "a2cf93ad424a7960634c73f3f1a66fa4b28cd6eb84f58f8e8d2df5ffddd598db",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "tv": {
+    "bounds": [
+      0,
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "content": -1,
+    "key": "b2c76f5e1169d568ef91bd82134cd5bdf5481e92e84ef1793b2f838fb04f94ec",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Walnut media console",
+    "origin": "studio",
+    "sha256": "b2c76f5e1169d568ef91bd82134cd5bdf5481e92e84ef1793b2f838fb04f94ec",
+    "size": [
+      3,
+      3,
+      1
+    ]
+  },
+  "wardrobe": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "content": -1,
+    "key": "63dc1cb8bbd80f9443fb4fc1c742690beef8747be0069e26f383ea8dfaa13554",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Brass-handled wardrobe",
+    "origin": "studio",
+    "sha256": "63dc1cb8bbd80f9443fb4fc1c742690beef8747be0069e26f383ea8dfaa13554",
+    "size": [
+      2,
+      2,
+      1
+    ]
+  },
+  "wc": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "key": "a8bcb91549d41984f8a1c3738ef2a46330adfb040badd9668c4389ecb8e17253",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Porcelain suite",
+    "origin": "studio",
+    "sha256": "a8bcb91549d41984f8a1c3738ef2a46330adfb040badd9668c4389ecb8e17253",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "willow": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "key": "dc0695e2d942250dbec5b4ef61e3802c8a04b85c9289bd8ec5dd4e2f13f80381",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Celadon backrest",
+    "origin": "studio",
+    "sha256": "dc0695e2d942250dbec5b4ef61e3802c8a04b85c9289bd8ec5dd4e2f13f80381",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "writing": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "key": "7c4c20a48c8ed491473538396da95f806e2cc62eaeb5e49f3781e8d10da8c158",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Notebook and pencils",
+    "origin": "studio",
+    "sha256": "7c4c20a48c8ed491473538396da95f806e2cc62eaeb5e49f3781e8d10da8c158",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  }
+}

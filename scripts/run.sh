@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export MAIDESIGN_FURNITURE="${MAIDESIGN_FURNITURE:-$base/immersive_furniture/cache}"
+if [ "$#" -eq 0 ]; then
+  exec "$base/maidesign" dot --help
+fi
+exec "$base/maidesign" dot "$@" --svoxel "$base/svoxel"

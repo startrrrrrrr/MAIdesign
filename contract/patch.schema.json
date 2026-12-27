@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://svoxel.local/schemas/patch.v1.json",
+  "title": "Svoxel Patch v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "patch_id", "build_id", "base_hash", "owner", "operations", "preconditions", "conflict_policy"],
+  "properties": {
+    "schema": {"const": "svoxel.patch.v1"},
+    "patch_id": {"type": "string", "minLength": 1},
+    "build_id": {"type": "string", "minLength": 1},
+    "base_hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "owner": {"enum": ["interior", "lighting"]},
+    "target_region": {"$ref": "#/$defs/bounds"},
+    "operations": {"type": "array", "items": {"$ref": "#/$defs/op"}},
+    "preconditions": {"type": "array", "items": {"type": "object"}},
+    "conflict_policy": {"enum": ["fail", "skip_optional"]}
+  },
+  "$defs": {
+    "bounds": {"type": "array", "prefixItems": [{"type": "integer"}, {"type": "integer"}, {"type": "integer"}, {"type": "integer"}, {"type": "integer"}, {"type": "integer"}], "minItems": 6, "maxItems": 6},
+    "op": {"type": "object", "additionalProperties": false, "required": ["op_id", "kind", "position"], "properties": {"op_id": {"type": "string"}, "kind": {"enum": ["place_block", "remove_block", "place_fixture", "place_furniture", "create_room", "place_partition", "set_light_profile"]}, "position": {"type": "array", "prefixItems": [{"type": "integer"}, {"type": "integer"}, {"type": "integer"}], "minItems": 3, "maxItems": 3}, "block": {"type": ["string", "null"]}, "anchor_id": {"type": ["string", "null"]}, "optional": {"type": "boolean"}, "metadata": {"type": "object"}}}
+  }
+}

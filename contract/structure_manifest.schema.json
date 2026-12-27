@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://svoxel.local/schemas/structure_manifest.v1.json",
+  "title": "Svoxel Structure Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "build_id", "mc_version", "seed", "origin", "bounds", "base_hash", "parts", "openings", "anchors", "reserved_volumes", "protected_regions", "palette", "audit_ref"],
+  "properties": {
+    "schema": {"const": "svoxel.structure_manifest.v1"},
+    "build_id": {"type": "string", "minLength": 1},
+    "mc_version": {"type": "string", "minLength": 1},
+    "seed": {"type": "integer"},
+    "origin": {"$ref": "#/$defs/vec3"},
+    "bounds": {"$ref": "#/$defs/bounds"},
+    "base_hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "parts": {"type": "array", "items": {"$ref": "#/$defs/part"}},
+    "openings": {"type": "array", "items": {"$ref": "#/$defs/opening"}},
+    "anchors": {"type": "array", "items": {"$ref": "#/$defs/anchor"}},
+    "reserved_volumes": {"type": "array", "items": {"$ref": "#/$defs/volume"}},
+    "protected_regions": {"type": "array", "items": {"$ref": "#/$defs/volume"}},
+    "palette": {"type": "object", "additionalProperties": {"type": "string"}},
+    "audit_ref": {"type": "string", "minLength": 1}
+  },
+  "$defs": {
+    "vec3": {"type": "array", "prefixItems": [{"type": "integer"}, {"type": "integer"}, {"type": "integer"}], "minItems": 3, "maxItems": 3},
+    "bounds": {"type": "array", "prefixItems": [{"type": "integer"}, {"type": "integer"}, {"type": "integer"}, {"type": "integer"}, {"type": "integer"}, {"type": "integer"}], "minItems": 6, "maxItems": 6},
+    "volume": {"type": "object", "additionalProperties": false, "required": ["volume_id", "bounds"], "properties": {"volume_id": {"type": "string"}, "bounds": {"$ref": "#/$defs/bounds"}, "reason": {"type": "string"}}},
+    "part": {"type": "object", "additionalProperties": false, "required": ["part_id", "kind", "bounds", "owner", "material_tags"], "properties": {"part_id": {"type": "string"}, "kind": {"type": "string"}, "bounds": {"$ref": "#/$defs/bounds"}, "owner": {"const": "structure"}, "material_tags": {"type": "array", "items": {"type": "string"}}, "parent_part_id": {"type": ["string", "null"]}}},
+    "opening": {"type": "object", "additionalProperties": false, "required": ["opening_id", "kind", "bounds"], "properties": {"opening_id": {"type": "string"}, "kind": {"enum": ["door", "window", "arch", "ventilation", "stairwell"]}, "bounds": {"$ref": "#/$defs/bounds"}, "connects_to": {"type": ["string", "null"]}, "traversable": {"type": "boolean"}}},
+    "anchor": {"type": "object", "additionalProperties": false, "required": ["anchor_id", "kind", "position"], "properties": {"anchor_id": {"type": "string"}, "kind": {"enum": ["door_entry", "window_mount", "stair_entry", "room_entry", "fixture_mount", "furniture_zone"]}, "position": {"$ref": "#/$defs/vec3"}, "facing": {"type": ["string", "null"]}, "part_id": {"type": ["string", "null"]}}}
+  }
+}

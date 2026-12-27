@@ -1,0 +1,615 @@
+//! Dot acceptance. Structural checks are hard gates. Material proxies are reported
+//! separately from the visual observations that only the reviewer can supply.
+use crate::{
+    Design, P, Res, Shell, inside,
+    layout::{self, Cells, Room, neighbors},
+    read_json,
+    schem::{Grid, air, solid},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::Path;
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Quality {
+    /// First standing cell inside the entrance or on the connected entry veranda.
+    pub entry: P,
+    /// Namespaces confirmed by the target client. Never download a mod to fill a gap.
+    pub mods: BTreeSet<String>,
+}
+pub fn neutral(t: &str) -> bool {
+    matches!(
+        t,
+        "public"
+            | "公共服务"
+            | "office"
+            | "办公"
+            | "research"
+            | "研究所"
+            | "pokecenter"
+            | "宝可梦中心"
+            | "gym"
+            | "道馆"
+    )
+}
+pub fn service(t: &str) -> bool {
+    matches!(
+        t,
+        "shop"
+            | "商店"
+            | "hotel"
+            | "酒店"
+            | "homestay"
+            | "民宿"
+            | "gym"
+            | "道馆"
+            | "pokecenter"
+            | "宝可梦中心"
+            | "research"
+            | "研究所"
+    )
+}
+pub fn home(t: &str) -> bool {
+    matches!(t, "residential" | "住宅" | "courtyard" | "古风院落")
+}
+fn palette(t: &str) -> (&'static str, &'static str, &'static str, f64, f64) {
+    match t {
+        "research" | "研究所" | "pokecenter" | "宝可梦中心" => (
+            "clinical",
+            "洁净米白、青色导向、冷静明亮的工作光",
+            "white_carpet",
+            0.055,
+            0.42,
+        ),
+        "gym" | "道馆" => (
+            "athletic",
+            "深色石材、明晰对比与开阔训练面",
+            "orange_carpet",
+            0.04,
+            0.42,
+        ),
+        "office" | "办公" | "public" | "公共服务" => (
+            "public",
+            "浅木石与暖灰、中性功能照明",
+            "light_gray_carpet",
+            0.055,
+            0.46,
+        ),
+        "courtyard" | "古风院落" => (
+            "timber",
+            "沉稳木石、素墙、深木边框与暖灯",
+            "brown_carpet",
+            0.07,
+            0.50,
+        ),
+        "shop" | "商店" => (
+            "retail",
+            "浅木基底、展示焦点、暖色迎客区",
+            "red_carpet",
+            0.08,
+            0.50,
+        ),
+        "hotel" | "酒店" | "homestay" | "民宿" => (
+            "hospitality",
+            "温润木色、浅米织物、柔和暖灯与迎宾缓冲",
+            "white_carpet",
+            0.09,
+            0.56,
+        ),
+        "cafe" | "咖啡馆" => (
+            "tea",
+            "橡木与陶色、桌面植物、亲切暖光",
+            "brown_carpet",
+            0.10,
+            0.56,
+        ),
+        _ => (
+            "home",
+            "暖木与米白、低反差大面、局部绿植、暖色吊灯",
+            "brown_carpet",
+            0.085,
+            0.54,
+        ),
+    }
+}
+pub fn intent(t: &str) -> Res<Value> {
+    layout::missing(t, &[])?;
+    let (name, description, _, lo, hi) = palette(t);
+    Ok(
+        json!({"profile":name,"intent":description,"fixture_family":if neutral(t){"neutral"}else{"warm"},"density_bounds":[lo.max(0.18),hi.min(0.45)],"density_basis":"floor model footprints only"}),
+    )
+}
+fn name(s: &str) -> &str {
+    s.split('[').next().unwrap_or("")
+}
+pub fn known_mod(s: &str) -> bool {
+    matches!(name(s), "cobblemon:pc" | "cobblemon:healing_machine")
+}
+fn base(p: P) -> P {
+    [p[0], p[1] - 1, p[2]]
+}
+fn point(v: &Value) -> Res<P> {
+    serde_json::from_value(v.clone()).map_err(|e| e.to_string())
+}
+fn text<'a>(v: &'a Value, k: &str) -> Res<&'a str> {
+    v[k].as_str().ok_or_else(|| format!("missing {k}"))
+}
+fn clear(g: &Grid, p: P) -> bool {
+    let b = g.get(p);
+    g.soft.contains(&p)
+        || !g.mask.contains(&p)
+            && (air(b) || b.contains("_carpet") || b.contains("_door[") && !b.contains("iron_door"))
+}
+fn stand(g: &Grid, p: P) -> bool {
+    let floor = g.get(base(p));
+    inside(g.b, p)
+        && (solid(floor) || floor.contains("_stairs["))
+        && clear(g, p)
+        && clear(g, [p[0], p[1] + 1, p[2]])
+}
+pub fn wall(g: &Grid, p: P) -> bool {
+    let spec = g.get(p);
+    inside(g.b, p)
+        && solid(spec)
+        && ![
+            "glass", "door", "slab", "fence", "wall[", "leaves", "water", "stairs",
+        ]
+        .iter()
+        .any(|k| spec.contains(k))
+}
+pub fn supported(s: &Shell, g: &Grid, p: P, op: &Value) -> Res<bool> {
+    if op["metadata"]["layer"] == "pc_upper" {
+        return Ok(
+            g.get(base(p)).starts_with("cobblemon:pc[") && g.get(base(p)).contains("part=bottom")
+        );
+    }
+    Ok(inside(g.b, base(p)) && solid(s.grid.get(base(p))))
+}
+pub fn eligible_pc(t: &str) -> bool {
+    matches!(t, "study" | "reading" | "sleep" | "care")
+}
+pub fn eligible_heal(t: &str) -> bool {
+    matches!(t, "care" | "counter")
+}
+pub fn reserve_windows(s: &Shell, p: P) -> bool {
+    let [x, y, z] = p;
+    neighbors([x, y, z])
+        .iter()
+        .any(|&v| s.grid.get(v).contains("glass") || s.grid.get(v).contains("_door"))
+}
+
+// Doorway cells can bridge adjacent room masks. Outside terrain and furniture
+// cannot serve as detours. A storey change needs a real stair in the shell.
+fn paths(s: &Shell, g: &Grid, rooms: &[Room], entry: P, targets: &Cells) -> Res<Cells> {
+    let mut nodes = Cells::new();
+    for r in rooms {
+        for &p in &r.cells {
+            if stand(g, p) {
+                nodes.insert(p);
+            }
+            for n in neighbors(p) {
+                if !inside(r.b, n) && stand(&s.grid, n) && stand(g, n) {
+                    nodes.insert(n);
+                }
+            }
+        }
+    }
+    let inside_route = |p: P| {
+        rooms.iter().any(|r| {
+            r.b[1] == p[1]
+                && p[0] >= r.b[0] - 1
+                && p[0] <= r.b[3] + 1
+                && p[2] >= r.b[2] - 1
+                && p[2] <= r.b[5] + 1
+        })
+    };
+    if !nodes.contains(&entry) || !inside_route(entry) {
+        return Err(format!("invalid entrance standing cell {entry:?}"));
+    }
+    for [x, y, z] in s
+        .grid
+        .coords()
+        .filter(|&p| s.grid.get(p).contains("_stairs[") && !s.grid.get(p).contains("half=top"))
+    {
+        let p = [x, y + 1, z];
+        if !stand(g, p) {
+            continue;
+        }
+        nodes.insert(p);
+        for n in neighbors(p) {
+            for d in [0, -1] {
+                let target = [n[0], n[1] + d, n[2]];
+                if stand(&s.grid, target) && stand(g, target) && inside_route(target) {
+                    nodes.insert(target);
+                }
+            }
+        }
+    }
+    let mut parent = BTreeMap::from([(entry, entry)]);
+    let mut queue = VecDeque::from([entry]);
+    while let Some(p) = queue.pop_front() {
+        for [x, y, z] in neighbors(p) {
+            for dy in [0, 1, -1] {
+                let n = [x, y + dy, z];
+                if parent.contains_key(&n) || !nodes.contains(&n) {
+                    continue;
+                }
+                if dy != 0 {
+                    let (lo, hi) = if dy == 1 { (p, n) } else { (n, p) };
+                    let stair = s.grid.get(base(hi));
+                    let dir = match (hi[0] - lo[0], hi[2] - lo[2]) {
+                        (1, 0) => "east",
+                        (-1, 0) => "west",
+                        (0, 1) => "south",
+                        _ => "north",
+                    };
+                    if !stair.contains("_stairs[")
+                        || stair.contains("half=top")
+                        || !stair.contains(&format!("facing={dir}"))
+                        || !clear(g, [lo[0], lo[1] + 2, lo[2]])
+                    {
+                        continue;
+                    }
+                }
+                queue.push_back(n);
+                parent.insert(n, p);
+            }
+        }
+    }
+    let mut lanes = Cells::new();
+    for &dest in targets {
+        if !parent.contains_key(&dest) {
+            return Err(format!("unreachable use position {dest:?} from {entry:?}"));
+        }
+        let mut p = dest;
+        while lanes.insert(p) && p != entry {
+            p = parent[&p]
+        }
+    }
+    for r in rooms {
+        for p in &r.cells {
+            if stand(g, *p) && !parent.contains_key(p) {
+                return Err(format!("{} disconnected space {p:?}", r.id));
+            }
+        }
+    }
+    Ok(lanes)
+}
+pub fn largest_blank(cells: &Cells, used: &Cells, lanes: &Cells) -> usize {
+    let mut size = BTreeMap::new();
+    let mut best = 0;
+    for &p @ [x, y, z] in cells {
+        if used.contains(&p) || lanes.contains(&p) {
+            continue;
+        }
+        let v = 1 + [[x - 1, y, z], [x, y, z - 1], [x - 1, y, z - 1]]
+            .iter()
+            .map(|k| *size.get(k).unwrap_or(&0))
+            .min()
+            .unwrap_or(0);
+        size.insert(p, v);
+        best = best.max(v)
+    }
+    best
+}
+fn finish_materials(s: &Shell, r: &Room) -> Value {
+    let mut counts = BTreeMap::<String, usize>::new();
+    let mut edges = 0;
+    let mut switches = 0;
+    let mut walls = 0;
+    let mut busy = 0;
+    for &p in &r.cells {
+        let material = name(s.grid.get(base(p)));
+        *counts.entry(material.to_owned()).or_default() += 1;
+        for n in neighbors(p) {
+            if r.cells.contains(&n) {
+                edges += 1;
+                if name(s.grid.get(base(n))) != material {
+                    switches += 1
+                }
+            } else if !inside(r.b, n) {
+                for y in r.b[1]..r.b[4] {
+                    let q = [n[0], y, n[2]];
+                    if !wall(&s.grid, q) {
+                        continue;
+                    }
+                    walls += 1;
+                    let block = s.grid.get(q);
+                    if [
+                        "ore",
+                        "bookshelf",
+                        "glazed",
+                        "mosaic",
+                        "chiseled",
+                        "pattern",
+                        "mossy",
+                    ]
+                    .iter()
+                    .any(|v| block.contains(v))
+                    {
+                        busy += 1
+                    }
+                }
+            }
+        }
+    }
+    let transition = switches as f64 / edges.max(1) as f64;
+    let wall_detail = busy as f64 / walls.max(1) as f64;
+    json!({"floor_materials":counts,"floor_transition_ratio":transition,"busy_wall_ratio":wall_detail,
+        "review_texture_noise":transition>0.42||wall_detail>0.30})
+}
+pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
+    let q = d
+        .quality
+        .as_ref()
+        .ok_or("Dot delivery requires quality.entry and quality.mods")?;
+    let rooms = layout::plan(s, &d.building_type, &d.rooms)?;
+    let interior = read_json(&result.join("interior/interior.patch.json"))?;
+    let lighting = read_json(&result.join("lighting/lighting.patch.json"))?;
+    let plan = read_json(&result.join("interior/interior_plan.json"))?;
+    let lights = read_json(&result.join("lighting/lighting_plan.json"))?;
+    let g = crate::apply(s, &[("interior", &interior), ("lighting", &lighting)])?;
+    let mut final_grid = Grid::load(raw)?;
+    final_grid.align(s.grid.b)?;
+    if g.encode()? != raw || final_grid.offset != s.grid.offset {
+        return Err("final payload/offset changed after composition".into());
+    }
+    let mut writes = Cells::new();
+    let mut all_layers = BTreeSet::new();
+    let mut visible = BTreeMap::<String, usize>::new();
+    let mut used = BTreeMap::<String, Cells>::new();
+    let mut operations = BTreeMap::new();
+    let mut targets = Cells::new();
+    let mut facilities = vec![];
+    let mut accents = BTreeMap::<String, usize>::new();
+    let mut pieces = BTreeMap::<String, Vec<&str>>::new();
+    let mut catalog = BTreeMap::<String, BTreeMap<String, usize>>::new();
+    let mut actual = final_grid.furniture_entities()?;
+    let mut roots = 0usize;
+    let mut proxy_count = 0usize;
+    let mut mandatory = BTreeSet::new();
+    for (patch, fixture) in [(&interior, false), (&lighting, true)] {
+        for op in patch["operations"].as_array().ok_or("missing operations")? {
+            let m = &op["metadata"];
+            let id = text(m, "zone")?;
+            let (r, z) = rooms
+                .iter()
+                .find_map(|r| r.zones.iter().find(|z| z.id == id).map(|z| (r, z)))
+                .ok_or_else(|| format!("unknown zone {id}"))?;
+            let p = point(&op["position"])?;
+            let floor = [p[0], z.b[1], p[2]];
+            let block = text(op, "block")?;
+            if !inside(z.b, p)
+                || !z.cells.contains(&floor)
+                || !writes.insert(p)
+                || g.get(p) != block
+                || !s.writable(p)
+            {
+                return Err(format!(
+                    "outside zone, wrong block or conflicting write {id} {p:?}"
+                ));
+            }
+            let ns = block.split(':').next().unwrap();
+            if ns != "minecraft" && !q.mods.contains(ns) {
+                return Err(format!("undeclared mod {ns}"));
+            }
+            if fixture {
+                let family = if d.lighting.level == 15 && neutral(&d.building_type) {
+                    "minecraft:sea_lantern"
+                } else if d.lighting.level == 10 {
+                    "minecraft:soul_lantern"
+                } else if d.lighting.level == 15 {
+                    "minecraft:lantern"
+                } else {
+                    "minecraft:light"
+                };
+                if name(block) != family {
+                    return Err(format!("wrong fixture family for {id}"));
+                }
+                all_layers.insert("ceiling");
+                *visible.entry(id.into()).or_default() += 1;
+                continue;
+            }
+            if text(m, "room")? != r.id {
+                return Err(format!("room mismatch at {p:?}"));
+            }
+            if operations.insert(text(op, "op_id")?, id).is_some() {
+                return Err("duplicate interior operation identifier".into());
+            }
+            let layer = text(m, "layer")?;
+            if block.starts_with(crate::media::PROXY) {
+                proxy_count += 1;
+                continue;
+            }
+            if block.starts_with(crate::media::MAIN) {
+                let (asset, n) = crate::media::model(op)?;
+                let key = text(&m["model"], "key")?;
+                let data = actual
+                    .remove(&p)
+                    .ok_or_else(|| format!("no embedded Immersive Furniture at {p:?}"))?;
+                if data
+                    .get("Furniture")
+                    .and_then(crate::nbt::NbtVal::as_compound)
+                    != Some(&asset.fields()?)
+                    || ["SubOffsetX", "SubOffsetY", "SubOffsetZ"]
+                        .iter()
+                        .enumerate()
+                        .any(|(i, k)| {
+                            data.get(*k).and_then(crate::nbt::NbtVal::as_i32)
+                                != Some([8, asset.lift, 8][i])
+                        })
+                {
+                    return Err(format!("incomplete or altered {} at {p:?}", asset.name));
+                }
+                roots += 1;
+                all_layers.insert(layer);
+                *catalog
+                    .entry(r.id.clone())
+                    .or_default()
+                    .entry(asset.name.clone())
+                    .or_default() += 1;
+                if layer == "wall" || layer == "tabletop" {
+                    *accents.entry(id.into()).or_default() += 1;
+                }
+                if layer == "floor" {
+                    pieces.entry(id.into()).or_default().push(key);
+                }
+                for loc in asset.volume(p, n) {
+                    let ground = [loc[0], z.b[1], loc[2]];
+                    if !inside(z.b, loc) || !z.cells.contains(&ground) {
+                        return Err(format!("model extends out of {id} at {loc:?}"));
+                    }
+                    if layer == "floor" && loc == ground {
+                        used.entry(id.into()).or_default().insert(ground);
+                    }
+                }
+                continue;
+            }
+            if !known_mod(block) {
+                return Err(format!("non-Immersive furniture rejected in {id}: {block}"));
+            }
+            if matches!(text(m, "role")?, "trainer_pc" | "healer") {
+                let pc = name(block) == "cobblemon:pc";
+                mandatory.insert(if pc { "pc" } else { "heal" });
+                if (pc && !eligible_pc(&z.kind)) || (!pc && !eligible_heal(&z.kind)) {
+                    return Err(format!("misplaced service facility in {id}"));
+                }
+                let f = ["north", "east", "south", "west"]
+                    .iter()
+                    .position(|v| block.contains(&format!("facing={v}")))
+                    .ok_or("missing facing")?;
+                let (dx, dz) = layout::turn(0, -1, f);
+                let access = [p[0] + dx, p[1], p[2] + dz];
+                if !z.cells.contains(&access) || !stand(&g, access) {
+                    return Err(format!("blocked interaction face at {p:?}"));
+                }
+                if pc && !g.get([p[0], p[1] + 1, p[2]]).contains("part=top") {
+                    return Err("incomplete PC".into());
+                }
+                targets.insert(access);
+                facilities.push(json!({"block":block,"zone":id,"front":access}));
+            }
+        }
+    }
+    for p in s.grid.coords() {
+        if !writes.contains(&p) && final_grid.get(p) != s.grid.get(p) {
+            return Err(format!("unowned edit to the building at {p:?}"));
+        }
+    }
+    for z in plan["furniture_zones"].as_array().ok_or("no zones")? {
+        let id = text(z, "zone_id")?;
+        for op in z["operation_ids"]
+            .as_array()
+            .ok_or("missing operation list")?
+        {
+            if operations.remove(op.as_str().ok_or("bad op id")?) != Some(id) {
+                return Err(format!("misattributed group {id}"));
+            }
+        }
+        for p in z["access"].as_array().ok_or("missing access list")? {
+            targets.insert(point(p)?);
+        }
+    }
+    if actual
+        .keys()
+        .any(|&p| !s.grid.get(p).starts_with(crate::media::MAIN))
+    {
+        return Err("untracked furniture entity in final schematic".into());
+    }
+    if !operations.is_empty() {
+        return Err("objects outside a group".into());
+    }
+    let lanes = paths(s, &g, &rooms, q.entry, &targets)?;
+    let (_, _, _, lo, hi) = palette(&d.building_type);
+    let mut zones = vec![];
+    let mut surfaces = vec![];
+    let mut warnings = vec![];
+    for room in &rooms {
+        surfaces.push(json!({"room":room.id,"materials":finish_materials(s,room)}));
+        for z in &room.zones {
+            let covered = used.entry(z.id.clone()).or_default();
+            let models = pieces.entry(z.id.clone()).or_default();
+            let distinct = models.iter().copied().collect::<BTreeSet<_>>().len();
+            let (minimum, variety, coverage, details) = crate::furniture::quotas(z.cells.len());
+            let fraction = covered.len() as f64 / z.cells.len() as f64;
+            let density =
+                z.cells.iter().filter(|&&p| !stand(&g, p)).count() as f64 / z.cells.len() as f64;
+            let [x, z0] = layout::center(z.b);
+            let near_center = covered
+                .iter()
+                .any(|p| (2 * p[0] - x).abs() <= 3 && (2 * p[2] - z0).abs() <= 3);
+            let blank = largest_blank(&z.cells, covered, &lanes);
+            let accent = accents.get(&z.id).copied().unwrap_or(0);
+            if z.kind != "circulation" {
+                let centered = near_center || z.kind == "training";
+                if !centered
+                    || fraction < lo
+                    || fraction > hi
+                    || density > 0.45
+                    || covered.len() < coverage
+                    || models.len() < minimum
+                    || distinct < variety
+                    || accent < details
+                    || blank >= 5
+                {
+                    return Err(format!(
+                        "{} sparse or obstructed: {} floor models (min {minimum}), {distinct} kinds (min {variety}), {accent} raised details (min {details}), {:.1}% physical coverage, largest unused square {blank}, focal {centered}",
+                        z.id,
+                        models.len(),
+                        100. * fraction
+                    ));
+                }
+            } else if density > 0.12 {
+                return Err(format!("{} obstructs a transition", z.id));
+            }
+            if !visible.contains_key(&z.id) {
+                return Err(format!("{} lacks ceiling lighting", z.id));
+            }
+            zones.push(json!({"zone":z.id,"floor_pieces":models.len(),"model_types":distinct,"floor_models":models,"coverage":fraction,"blocked_fraction":density,"central_focus":near_center,"largest_unassigned_square":blank,"elevated_accents":accent}));
+        }
+    }
+    for key in ["floor", "tabletop", "ceiling"] {
+        if !all_layers.contains(key) {
+            return Err(format!("missing furnishing layer {key}"));
+        }
+    }
+    if !all_layers.contains("wall") {
+        return Err(
+            "no supported Immersive wall decor. Provide a clear two-block wall segment".into(),
+        );
+    }
+    if q.mods.contains("cobblemon") {
+        if (home(&d.building_type)
+            || matches!(
+                d.building_type.as_str(),
+                "research" | "研究所" | "pokecenter" | "宝可梦中心"
+            ))
+            && !mandatory.contains("pc")
+        {
+            return Err("missing trainer PC".into());
+        }
+        if service(&d.building_type) && !mandatory.contains("heal") {
+            return Err("missing healing machine".into());
+        }
+    }
+    for surface in &surfaces {
+        if surface["materials"]["review_texture_noise"] == true {
+            warnings.push(format!(
+                "{}: review broad surface contrast",
+                surface["room"]
+            ));
+        }
+    }
+    let planes = lights["coverage"]["planes"]
+        .as_array()
+        .ok_or("missing lighting coverage")?;
+    if planes.iter().any(|v| v["pairs"].as_u64().unwrap_or(0) == 0) {
+        return Err("symmetry has no paired samples on a plane".into());
+    }
+    Ok(
+        json!({"style":intent(&d.building_type)?,"art_director_review":warnings,"routes":{"entry":q.entry,"path_cells":lanes.len(),"reachable_use_positions":targets.len()},
+        "immersive_entities":roots,"proxy_blocks":proxy_count,"furniture_by_room":catalog,"vanilla_furniture":0,"facilities":facilities,"layers":all_layers,"zones":zones,"surfaces":surfaces,"planes":planes,"preserved_structure":true}),
+    )
+}

@@ -1,0 +1,638 @@
+use crate::{
+    P, Res,
+    contract::Shell,
+    inside,
+    layout::{Room, center, delta, distance},
+    schem::{Grid, air, solid},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Limits {
+    pub min: f64,
+    pub max: f64,
+    pub min_uniformity: f64,
+    pub max_step: f64,
+    pub symmetry_tolerance: f64,
+    pub heights: Vec<i32>,
+    pub budget: usize,
+    pub gain: f64,
+    pub beam_slope: f64,
+    pub level: i32,
+    pub expand_mounts: bool,
+    pub mount_pitch: i32,
+    pub neutral: bool,
+    pub emission: BTreeMap<String, i32>,
+}
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            min: 5.,
+            max: 14.,
+            min_uniformity: 0.65,
+            max_step: 5.,
+            symmetry_tolerance: 1e-7,
+            heights: vec![2],
+            budget: 128,
+            gain: 6.,
+            beam_slope: 0.66,
+            level: 15,
+            expand_mounts: false,
+            mount_pitch: 1,
+            neutral: false,
+            emission: BTreeMap::new(),
+        }
+    }
+}
+impl Limits {
+    pub fn check(&self) -> Res<()> {
+        if self.heights.is_empty()
+            || self.heights.len() > 12
+            || self.heights.iter().copied().collect::<BTreeSet<_>>().len() != self.heights.len()
+            || self.heights.iter().any(|&v| !(1..=16).contains(&v))
+            || !(self.min > 0. && self.max > self.min && self.max <= 1e6)
+            || !(0.0..=1.0).contains(&self.min_uniformity)
+            || self.max_step < 0.
+            || self.symmetry_tolerance < 0.
+            || !(1..=16).contains(&self.mount_pitch)
+            || self.budget > 4096
+            || !(0.01..=1000.).contains(&self.gain)
+            || !(0.1..=20.).contains(&self.beam_slope)
+            || !(1..=15).contains(&self.level)
+            || self.emission.values().any(|&v| !(0..=15).contains(&v))
+        {
+            return Err("invalid lighting bounds, heights, beam, budget or light level".into());
+        }
+        Ok(())
+    }
+}
+#[derive(Clone, Debug)]
+struct Lamp {
+    p: P,
+    level: i32,
+    anchor: String,
+    block: String,
+    zone: String,
+    existing: bool,
+    offset: P,
+}
+#[derive(Debug)]
+struct Plane {
+    label: String,
+    y: i32,
+    indices: Vec<usize>,
+    pairs: Vec<(usize, usize)>,
+    edges: Vec<(usize, usize)>,
+}
+#[derive(Debug)]
+struct Field {
+    points: Vec<P>,
+    planes: Vec<Plane>,
+}
+impl Field {
+    fn new(g: &Grid, rooms: &[Room], limits: &Limits) -> Res<Self> {
+        let mut points = vec![];
+        let mut planes = vec![];
+        for r in rooms {
+            for &height in &limits.heights {
+                let y = r.b[1] + height - 1;
+                if y >= r.b[4] {
+                    return Err(format!("invalid reference height {height} in {}", r.id));
+                }
+                let mut lookup = BTreeMap::new();
+                for &[x, _, z] in &r.cells {
+                    let p = [x, y, z];
+                    if !g.soft.contains(&p)
+                        && (g.mask.contains(&p) || !air(g.get(p)) && !g.get(p).contains("carpet"))
+                    {
+                        continue;
+                    }
+                    lookup.insert(p, points.len());
+                    points.push(p);
+                }
+                // Compare pairs in each parent room AND each child, including cross-cluster spill.
+                let groups =
+                    std::iter::once((&r.id, r.b)).chain(r.zones.iter().map(|z| (&z.id, z.b)));
+                for (id, b) in groups {
+                    let [cx, cz] = center(b);
+                    let mut pairs = vec![];
+                    let mut edges = vec![];
+                    let mut indices = vec![];
+                    for (&p @ [x, _, z], &i) in &lookup {
+                        if !inside(b, p) {
+                            continue;
+                        }
+                        indices.push(i);
+                        if let Some(&j) = lookup.get(&[cx - x, y, cz - z])
+                            && j > i
+                        {
+                            pairs.push((i, j))
+                        }
+                        for q in [[x + 1, y, z], [x, y, z + 1]] {
+                            if inside(b, q)
+                                && let Some(&j) = lookup.get(&q)
+                            {
+                                edges.push((i, j))
+                            }
+                        }
+                    }
+                    if indices.is_empty() {
+                        return Err(format!("empty reference plane {id} y={y}"));
+                    }
+                    planes.push(Plane {
+                        label: id.clone(),
+                        y,
+                        indices,
+                        pairs,
+                        edges,
+                    });
+                }
+            }
+        }
+        Ok(Self { points, planes })
+    }
+}
+
+// Voxel DDA from the centre of one cell to the other. Ties advance all axes,
+// so opposite rays see the same cells. Transparent media attenuate once per voxel.
+pub fn transmission(g: &Grid, a: P, b: P) -> f64 {
+    let mut p = a;
+    let diff = delta(b, a);
+    let step = diff.map(i32::signum);
+    let dt = diff.map(|v| 1.0 / f64::from(v.abs()));
+    let mut next = dt.map(|v| v * 0.5);
+    let mut t = 1.;
+    while p != b {
+        let d = next[0].min(next[1]).min(next[2]);
+        for i in 0..3 {
+            if next[i] <= d + 1e-10 {
+                p[i] += step[i];
+                next[i] += dt[i]
+            }
+        }
+        if p == b {
+            break;
+        }
+        if g.mask.contains(&p) {
+            return 0.;
+        }
+        let spec = g.get(p);
+        if air(spec) || spec.contains("light[") || spec.contains("carpet") {
+            continue;
+        }
+        if spec.contains("glass") {
+            t *= if spec.contains("tinted") {
+                0.0
+            } else if spec.contains("stained") {
+                0.6
+            } else {
+                0.9
+            }
+        } else if spec.contains("leaves") {
+            t *= 0.35
+        } else {
+            return 0.;
+        }
+    }
+    t
+}
+fn intensity(g: &Grid, l: &Lamp, p: P, c: &Limits) -> f64 {
+    let h = f64::from(l.p[1] - p[1]);
+    if h <= 0. {
+        return 0.;
+    }
+    let d2 = distance(l.p, p) as f64;
+    if !l.existing && d2 - h * h > (h * c.beam_slope).powi(2) {
+        return 0.;
+    }
+    c.gain * f64::from(l.level) * h * transmission(g, l.p, p) / (d2 * d2.sqrt())
+}
+fn emission(s: &str, c: &Limits) -> i32 {
+    let base = s.split('[').next().unwrap();
+    if let Some(&v) = c.emission.get(s).or_else(|| c.emission.get(base)) {
+        return v;
+    }
+    if s.contains("lit=false") {
+        return 0;
+    }
+    match base {
+        "minecraft:sea_lantern"
+        | "minecraft:glowstone"
+        | "minecraft:shroomlight"
+        | "minecraft:lantern"
+        | "minecraft:jack_o_lantern"
+        | "minecraft:ochre_froglight"
+        | "minecraft:pearlescent_froglight"
+        | "minecraft:verdant_froglight"
+        | "minecraft:lava"
+        | "minecraft:campfire" => 15,
+        "minecraft:redstone_lamp" if s.contains("lit=true") => 15,
+        "minecraft:torch" | "minecraft:wall_torch" | "minecraft:end_rod" => 14,
+        "minecraft:soul_lantern"
+        | "minecraft:soul_torch"
+        | "minecraft:soul_wall_torch"
+        | "minecraft:soul_campfire" => 10,
+        "immersive_furniture:furniture_entity" => s
+            .split("light=")
+            .nth(1)
+            .and_then(|v| v.split([',', ']']).next()?.parse().ok())
+            .unwrap_or(0),
+        "minecraft:light" => s
+            .split("level=")
+            .nth(1)
+            .and_then(|v| v.split([',', ']']).next()?.parse().ok())
+            .unwrap_or(15),
+        _ => 0,
+    }
+}
+fn candidates(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<(Vec<Lamp>, Vec<Lamp>)> {
+    let mut fixed = vec![];
+    for p in g.coords() {
+        let level = emission(g.get(p), c);
+        if level > 0 {
+            fixed.push(Lamp {
+                p,
+                level,
+                block: g.get(p).to_owned(),
+                existing: true,
+                anchor: String::new(),
+                zone: String::new(),
+                offset: [0; 3],
+            })
+        }
+    }
+    let anchors: Vec<_> = s
+        .anchors
+        .iter()
+        .filter(|a| a.kind == "fixture_mount")
+        .collect();
+    let mut available = vec![];
+    if anchors.is_empty() {
+        return Ok((fixed, available));
+    }
+    let map = anchors
+        .iter()
+        .map(|a| (a.position, *a))
+        .collect::<BTreeMap<_, _>>();
+    for r in rooms {
+        for z in &r.zones {
+            for &[x, y, k] in &z.cells {
+                // Centre the grid on each room using integer half-block coordinates.
+                let pitch = c.mount_pitch;
+                let axis = |p: i32, lo: i32, hi: i32| {
+                    let margin = ((hi - lo) % pitch) / 2;
+                    (p - lo - margin).rem_euclid(pitch) == 0
+                };
+                if !axis(x, z.b[0], z.b[3]) || !axis(k, z.b[2], z.b[5]) {
+                    continue;
+                }
+                let p = [x, r.b[4], k];
+                if p[1] < y + 2
+                    || !s.writable(p)
+                    || !s.clearance(p)
+                    || g.mask.contains(&p)
+                    || !air(g.get(p))
+                    || !solid(g.get([x, p[1] + 1, k]))
+                {
+                    continue;
+                }
+                let a = if let Some(&a) = map.get(&p) {
+                    a
+                } else if c.expand_mounts {
+                    *anchors
+                        .iter()
+                        .min_by_key(|a| distance(a.position, p))
+                        .unwrap()
+                } else {
+                    continue;
+                };
+                let block = match c.level {
+                    15 if c.neutral => "minecraft:sea_lantern".into(),
+                    15 => "minecraft:lantern[hanging=true,waterlogged=false]".into(),
+                    10 => "minecraft:soul_lantern[hanging=true,waterlogged=false]".into(),
+                    _ => format!("minecraft:light[level={},waterlogged=false]", c.level),
+                };
+                available.push(Lamp {
+                    p,
+                    level: c.level,
+                    anchor: a.anchor_id.clone(),
+                    block,
+                    zone: z.id.clone(),
+                    existing: false,
+                    offset: delta(p, a.position),
+                })
+            }
+        }
+    }
+    Ok((fixed, available))
+}
+
+// Build linked sets under 180-degree rotation at each level of the hierarchy.
+fn orbits(lamps: &[Lamp], rooms: &[Room]) -> Vec<Vec<usize>> {
+    let table: BTreeMap<_, _> = lamps.iter().enumerate().map(|(i, l)| (l.p, i)).collect();
+    let mut seen = BTreeSet::new();
+    let mut groups = vec![];
+    for i in 0..lamps.len() {
+        if !seen.insert(i) {
+            continue;
+        }
+        let mut orbit = vec![i];
+        let mut k = 0;
+        while k < orbit.len() {
+            let [x, y, z] = lamps[orbit[k]].p;
+            k += 1;
+            for r in rooms.iter().filter(|r| inside(r.b, [x, y, z])) {
+                for b in std::iter::once(r.b)
+                    .chain(r.zones.iter().map(|v| v.b))
+                    .filter(|&b| inside(b, [x, y, z]))
+                {
+                    let [u, v] = center(b);
+                    if let Some(&j) = table.get(&[u - x, y, v - z])
+                        && seen.insert(j)
+                    {
+                        orbit.push(j)
+                    }
+                }
+            }
+        }
+        groups.push(orbit)
+    }
+    groups
+}
+fn stats(plane: &Plane, values: &[f64]) -> (f64, f64, f64, f64, f64) {
+    let mut lo = f64::INFINITY;
+    let mut hi = 0f64;
+    let mut sum = 0.;
+    for &i in &plane.indices {
+        lo = lo.min(values[i]);
+        hi = hi.max(values[i]);
+        sum += values[i]
+    }
+    let diff = |pairs: &[(usize, usize)]| {
+        pairs
+            .iter()
+            .map(|&(i, j)| (values[i] - values[j]).abs())
+            .fold(0., f64::max)
+    };
+    (
+        lo,
+        hi,
+        sum / plane.indices.len() as f64,
+        diff(&plane.pairs),
+        diff(&plane.edges),
+    )
+}
+fn score(f: &Field, v: &[f64], c: &Limits) -> (usize, f64) {
+    let mut bad = 0;
+    let mut loss = 0.;
+    for &e in v {
+        let err = (c.min - e).max(e - c.max).max(0.);
+        if err > 0. {
+            bad += 1
+        }
+        loss += 30. * err * err + 0.02 * (e - (c.min + c.max) * 0.5).powi(2);
+    }
+    for plane in &f.planes {
+        let (lo, _, avg, sym, step) = stats(plane, v);
+        let uniform = if avg > 0. { lo / avg } else { 0. };
+        if uniform < c.min_uniformity || sym > c.symmetry_tolerance || step > c.max_step {
+            bad += 1
+        }
+        loss += 2. * (c.min_uniformity * avg - lo).max(0.).powi(2)
+            + 3. * (step - c.max_step).max(0.).powi(2);
+        for &(i, j) in &plane.pairs {
+            loss += ((v[i] - v[j]).abs() - c.symmetry_tolerance).max(0.).powi(2) * 2.
+        }
+    }
+    (bad, loss)
+}
+fn optimize(
+    f: &Field,
+    g: &Grid,
+    rooms: &[Room],
+    fixed: &[Lamp],
+    lamps: &[Lamp],
+    c: &Limits,
+) -> Res<(Vec<usize>, Vec<f64>)> {
+    if f.points.len().saturating_mul(lamps.len() + fixed.len()) > 16_000_000 || lamps.len() > 2400 {
+        return Err("light search too large; provide a sparser mount layout".into());
+    }
+    let compute = |l: &Lamp| {
+        f.points
+            .iter()
+            .map(|&p| intensity(g, l, p, c))
+            .collect::<Vec<_>>()
+    };
+    let mut base = vec![0.; f.points.len()];
+    let change = |v: &mut [f64], row: &[f64], sign: f64| {
+        for (x, d) in v.iter_mut().zip(row) {
+            *x += sign * d
+        }
+    };
+    for l in fixed {
+        change(&mut base, &compute(l), 1.)
+    }
+    let matrix = lamps.iter().map(compute).collect::<Vec<_>>();
+    let mut v = base.clone();
+    let mut chosen = BTreeSet::new();
+    let groups = orbits(lamps, rooms);
+    let mut remaining = 150_000_000usize / f.points.len().max(1);
+    // Compare coordinated additions/removals first, then single-lamp corrections.
+    for candidates in [groups, (0..lamps.len()).map(|i| vec![i]).collect()] {
+        for _ in 0..c.budget.saturating_mul(2).min(512) {
+            let (bad, loss) = score(f, &v, c);
+            if bad == 0 || remaining == 0 {
+                break;
+            }
+            let mut best = loss;
+            let mut action = None;
+            for group in &candidates {
+                if remaining == 0 {
+                    break;
+                }
+                let remove = chosen.contains(&group[0]);
+                if !remove && chosen.len() + group.len() > c.budget {
+                    continue;
+                }
+                remaining -= 1;
+                let mut next = v.clone();
+                for &i in group {
+                    change(&mut next, &matrix[i], if remove { -1. } else { 1. })
+                }
+                let (errors, cost) = score(f, &next, c);
+                if errors == 0 || cost + 1e-9 < best {
+                    action = Some((group, remove, next));
+                    best = cost;
+                    if errors == 0 {
+                        break;
+                    }
+                }
+            }
+            let Some((group, remove, values)) = action else {
+                break;
+            };
+            for &i in group {
+                if remove {
+                    chosen.remove(&i);
+                } else {
+                    chosen.insert(i);
+                }
+            }
+            v = values;
+        }
+    }
+    for &i in &chosen {
+        change(&mut base, &matrix[i], 1.)
+    }
+    Ok((chosen.into_iter().collect(), base))
+}
+pub struct Lighting {
+    pub plan: Value,
+    pub patch: Option<Value>,
+    pub audit: Value,
+    pub field: Value,
+}
+pub fn solve(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<Lighting> {
+    c.check()?;
+    let f = Field::new(g, rooms, c)?;
+    let (fixed, lamps) = candidates(s, g, rooms, c)?;
+    let (chosen, values) = optimize(&f, g, rooms, &fixed, &lamps, c)?;
+    let mut planes = vec![];
+    let mut defects = vec![];
+    let mut dark = 0;
+    let mut bright = 0;
+    for plane in &f.planes {
+        let (lo, hi, mean, sym, step) = stats(plane, &values);
+        let uniform = if mean == 0. { 0. } else { lo / mean };
+        if lo < c.min {
+            dark += 1
+        }
+        if hi > c.max {
+            bright += 1
+        }
+        if uniform < c.min_uniformity {
+            defects
+                .push(json!({"type":"uniformity","area":plane.label,"y":plane.y,"value":uniform}))
+        }
+        for (pairs, limit, kind) in [
+            (&plane.pairs, c.symmetry_tolerance, "symmetry"),
+            (&plane.edges, c.max_step, "step"),
+        ] {
+            for &(i, j) in pairs {
+                let d = (values[i] - values[j]).abs();
+                if d > limit {
+                    defects.push(json!({"type":kind,"area":plane.label,"at":f.points[i],"opposite":f.points[j],"error":d}))
+                }
+            }
+        }
+        planes.push(json!({"area":plane.label,"y":plane.y,"samples":plane.indices.len(),"pairs":plane.pairs.len(),"min":lo,"max":hi,"mean":mean,"uniformity":uniform,"symmetry_max":sym,"adjacent_max":step}));
+    }
+    let mut samples = vec![];
+    for (p, &v) in f.points.iter().zip(&values) {
+        if v < c.min || v > c.max {
+            defects.push(json!({"type":if v<c.min{"dark"}else{"overexposed"},"at":p,"value":v}))
+        }
+        samples.push(json!([p[0], p[1], p[2], v]))
+    }
+    let mut fixtures = vec![];
+    let mut ops = vec![];
+    for &i in &chosen {
+        let l = &lamps[i];
+        let id = format!("fixture.{i}");
+        fixtures.push(json!({"fixture_id":id,"anchor_id":l.anchor,"position":l.p,"zone":l.zone,"light_level":l.level,"style":l.block}));
+        ops.push(json!({"op_id":id,"kind":"place_fixture","block":l.block,"position":l.p,"anchor_id":l.anchor,"optional":false,
+          "metadata":{"zone":l.zone,"offset":l.offset,"light_level":l.level}}));
+    }
+    let ok = defects.is_empty() && chosen.len() <= c.budget;
+    let mut plan = json!({"build_id":s.manifest["build_id"],"base_hash":s.manifest["base_hash"]});
+    plan["schema"] = json!("svoxel.lighting_plan.v1");
+    plan["fixtures"] = json!(fixtures);
+    plan["coverage"] = json!({"stamp":s.meta(),"dark_zone_count":dark,"overexposed_zone_count":bright,"planes":planes,"valid_points":f.points.len(),"accepted":ok});
+    let mut audit = s.meta();
+    audit["ok"] = json!(ok);
+    audit["model"] =
+        json!("relative cosine inverse-square + voxel transmission, finite beam on added lights");
+    audit["limits"] = json!(c);
+    audit["gates"] = json!({"fixture_support":true,"floating_fixture":true,"fixture_collision":true,"window_obstruction":true,"light_budget":chosen.len()<=c.budget,
+        "dark_zone":dark==0,"overexposure":bright==0,"symmetry":planes.iter().all(|p|p["symmetry_max"].as_f64().unwrap()<=c.symmetry_tolerance),
+        "horizontal_uniformity":planes.iter().all(|p|p["uniformity"].as_f64().unwrap()>=c.min_uniformity && p["adjacent_max"].as_f64().unwrap()<=c.max_step)});
+    audit["existing_sources"] = json!(
+        fixed
+            .iter()
+            .map(|l| json!({"position":l.p,"level":l.level}))
+            .collect::<Vec<_>>()
+    );
+    audit["candidates"] = json!(lamps.len());
+    audit["installed"] = json!(if ok { chosen.len() } else { 0 });
+    audit["violations"] = json!(defects);
+    let mut field = s.meta();
+    field["columns"] = json!(["x", "y", "z", "relative_illuminance"]);
+    field["samples"] = json!(samples);
+    Ok(Lighting {
+        plan,
+        patch: ok.then(|| s.patch("lighting", ops)),
+        audit,
+        field,
+    })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn inverse_square_cosine_and_two_real_sources() {
+        let mut g = Grid::empty([-5, 0, -5, 5, 8, 5]);
+        let c = Limits {
+            beam_slope: 2.,
+            ..Default::default()
+        };
+        let mut l = Lamp {
+            p: [0, 5, 0],
+            level: 15,
+            anchor: "m".into(),
+            block: "minecraft:lantern".into(),
+            zone: "a".into(),
+            existing: false,
+            offset: [0; 3],
+        };
+        let p = [0, 2, 0];
+        assert!((intensity(&g, &l, p, &c) - 10.).abs() < 1e-10);
+        l.p = [-2, 5, 0];
+        let left = intensity(&g, &l, p, &c);
+        l.p = [2, 5, 0];
+        let right = intensity(&g, &l, p, &c);
+        let mut other = l.clone();
+        other.p = [-2, 5, 0];
+        let f = Field {
+            points: vec![p],
+            planes: vec![],
+        };
+        let fixed = [l.clone(), other.clone()];
+        let (_, v) = optimize(&f, &g, &[], &fixed, &[], &c).unwrap();
+        assert!(
+            (left + right - v[0]).abs() < 1e-12 && (left - 270. / 13f64.powf(1.5)).abs() < 1e-12
+        );
+        g.put([1, 4, 0], "minecraft:bookshelf").unwrap();
+        let (_, v) = optimize(&f, &g, &[], &fixed, &[], &c).unwrap();
+        assert!((v[0] - left).abs() < 1e-12);
+    }
+    #[test]
+    fn symmetry_and_uniformity_are_separate_gates() {
+        let f = Field {
+            points: vec![[0, 2, 0], [1, 2, 0], [2, 2, 0]],
+            planes: vec![Plane {
+                label: "cross".into(),
+                y: 2,
+                indices: vec![0, 1, 2],
+                edges: vec![(0, 1), (1, 2)],
+                pairs: vec![(0, 2)],
+            }],
+        };
+        let c = Limits::default();
+        assert_eq!(score(&f, &[9., 9., 9.], &c).0, 0);
+        assert!(score(&f, &[9., 9., 9.1], &c).0 > 0);
+        assert!(score(&f, &[6., 14., 6.], &c).0 > 0);
+    }
+}
