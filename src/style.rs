@@ -147,6 +147,7 @@ fn clear(g: &Grid, p: P) -> bool {
 pub fn stand(g: &Grid, p: P) -> bool {
     let floor = g.get(base(p));
     inside(g.b, p)
+        && inside(g.b, [p[0], p[1] + 1, p[2]])
         && (solid(floor) || floor.contains("_stairs["))
         && clear(g, p)
         && clear(g, [p[0], p[1] + 1, p[2]])
@@ -185,9 +186,14 @@ pub fn reserve_windows(s: &Shell, p: P) -> bool {
         .any(|&v| s.grid.get(v).contains("glass") || s.grid.get(v).contains("_door"))
 }
 
+pub(crate) struct Routes {
+    pub lanes: Cells,
+    pub steps: BTreeMap<P, usize>,
+    pub parent: BTreeMap<P, P>,
+}
 // Doorway cells can bridge adjacent room masks. Outside terrain and furniture
 // cannot serve as detours. A storey change needs a real stair in the shell.
-fn paths(s: &Shell, g: &Grid, rooms: &[Room], entry: P, targets: &Cells) -> Res<Cells> {
+fn paths(s: &Shell, g: &Grid, rooms: &[Room], entry: P, targets: &Cells) -> Res<Routes> {
     let mut nodes = Cells::new();
     for r in rooms {
         for &p in &r.cells {
@@ -195,7 +201,21 @@ fn paths(s: &Shell, g: &Grid, rooms: &[Room], entry: P, targets: &Cells) -> Res<
                 nodes.insert(p);
             }
             for n in neighbors(p) {
-                if !inside(r.b, n) && stand(&s.grid, n) && stand(g, n) {
+                let doorway = n == entry
+                    || crate::rugs::door(s, n)
+                    || s.openings.iter().any(|o| {
+                        matches!(o.kind.as_str(), "door" | "arch" | "doorway")
+                            && inside(o.bounds, n)
+                    });
+                let opposite = [2 * n[0] - p[0], n[1], 2 * n[2] - p[2]];
+                let between_rooms = rooms
+                    .iter()
+                    .any(|other| other.id != r.id && other.cells.contains(&opposite));
+                if !inside(r.b, n)
+                    && (doorway || between_rooms || s.grid.get(base(n)).contains("_stairs["))
+                    && stand(&s.grid, n)
+                    && stand(g, n)
+                {
                     nodes.insert(n);
                 }
             }
@@ -232,6 +252,7 @@ fn paths(s: &Shell, g: &Grid, rooms: &[Room], entry: P, targets: &Cells) -> Res<
             }
         }
     }
+    let mut steps = BTreeMap::from([(entry, 0usize)]);
     let mut parent = BTreeMap::from([(entry, entry)]);
     let mut queue = VecDeque::from([entry]);
     while let Some(p) = queue.pop_front() {
@@ -260,6 +281,7 @@ fn paths(s: &Shell, g: &Grid, rooms: &[Room], entry: P, targets: &Cells) -> Res<
                 }
                 queue.push_back(n);
                 parent.insert(n, p);
+                steps.insert(n, steps[&p] + 1);
             }
         }
     }
@@ -280,7 +302,11 @@ fn paths(s: &Shell, g: &Grid, rooms: &[Room], entry: P, targets: &Cells) -> Res<
             }
         }
     }
-    Ok(lanes)
+    Ok(Routes {
+        lanes,
+        steps,
+        parent,
+    })
 }
 pub fn largest_blank(cells: &Cells, used: &Cells, lanes: &Cells) -> usize {
     let mut size = BTreeMap::new();
@@ -354,6 +380,10 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
     let interior = read_json(&result.join("interior/interior.patch.json"))?;
     let lighting = read_json(&result.join("lighting/lighting.patch.json"))?;
     let plan = read_json(&result.join("interior/interior_plan.json"))?;
+    let audit = read_json(&result.join("interior/interior_audit.json"))?;
+    let groups = audit["groups"]
+        .as_array()
+        .ok_or("missing furniture rating groups")?;
     let lights = read_json(&result.join("lighting/lighting_plan.json"))?;
     let g = crate::apply(s, &[("interior", &interior), ("lighting", &lighting)])?;
     let mut final_grid = Grid::load(raw)?;
@@ -399,6 +429,11 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
             let ns = block.split(':').next().unwrap();
             if ns != "minecraft" && !q.mods.contains(ns) {
                 return Err(format!("undeclared mod {ns}"));
+            }
+            if let Some(pane) = crate::space::window(s, p) {
+                return Err(format!(
+                    "L1 {id}: {block} at {p:?} obstructs glazing {pane:?}"
+                ));
             }
             if fixture {
                 let family = if d.lighting.level == 15 && neutral(&d.building_type) {
@@ -455,10 +490,12 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
                     .or_default()
                     .entry(asset.name.clone())
                     .or_default() += 1;
-                if layer == "wall" || layer == "tabletop" {
+                if (layer == "wall" || layer == "tabletop")
+                    && !matches!(crate::scenes::family(key), "door" | "curtain")
+                {
                     *accents.entry(id.into()).or_default() += 1;
                 }
-                if layer == "floor" {
+                if layer == "floor" && crate::scenes::substantial(key) {
                     pieces.entry(id.into()).or_default().push(key);
                 }
                 for loc in asset.volume(p, n) {
@@ -466,7 +503,11 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
                     if !inside(z.b, loc) || !z.cells.contains(&ground) {
                         return Err(format!("model extends out of {id} at {loc:?}"));
                     }
-                    if layer == "floor" && loc == ground {
+                    if layer == "floor"
+                        && crate::scenes::substantial(key)
+                        && loc == ground
+                        && !asset.soft(p, n, loc)
+                    {
                         used.entry(id.into()).or_default().insert(ground);
                     }
                 }
@@ -526,14 +567,23 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
     if !operations.is_empty() {
         return Err("objects outside a group".into());
     }
-    let lanes = paths(s, &g, &rooms, q.entry, &targets)?;
+    let routes = paths(s, &g, &rooms, q.entry, &targets)?;
+    let lanes = &routes.lanes;
+    let spatial = crate::space::final_report(
+        s,
+        &g,
+        &rooms,
+        q.entry,
+        interior["operations"].as_array().ok_or("missing objects")?,
+        &routes,
+    )?;
     let (lo, hi) = (0.30, 0.45);
     let mut aesthetics = vec![];
     for room in &rooms {
         aesthetics.push(crate::aesthetic::audit_room(
             s,
             room,
-            &d.building_type,
+            d,
             q,
             interior["operations"].as_array().unwrap(),
             plan["furniture_zones"].as_array().unwrap(),
@@ -543,21 +593,38 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
     let mut zones = vec![];
     let mut surfaces = vec![];
     let mut warnings = vec![];
+    let thresholds = crate::rugs::thresholds(s, &rooms, Some(q.entry));
+    for p in &thresholds.skipped {
+        warnings.push(format!(
+            "No safe threshold mat at {p:?}. Review the opening."
+        ));
+    }
     for room in &rooms {
-        surfaces.push(json!({"room":room.id,"materials":finish_materials(s,room)}));
+        surfaces.push(json!({"room":room.id,"walkable_cells":room.cells.iter().filter(|&&p|stand(&g,p)).count(),"total_cells":room.cells.len(),"materials":finish_materials(s,room)}));
         for z in &room.zones {
             let covered = used.entry(z.id.clone()).or_default();
             let models = pieces.entry(z.id.clone()).or_default();
             let distinct = models.iter().copied().collect::<BTreeSet<_>>().len();
             let (minimum, variety, coverage, details) = crate::furniture::quotas(z.cells.len());
             let fraction = covered.len() as f64 / z.cells.len() as f64;
-            let density =
-                z.cells.iter().filter(|&&p| !stand(&g, p)).count() as f64 / z.cells.len() as f64;
+            let clear = z.cells.iter().filter(|&&p| stand(&g, p)).count();
+            let limits = crate::scenes::bounds(&z.kind);
+            if !crate::scenes::in_range(&z.kind, clear, z.cells.len()) {
+                return Err(format!(
+                    "{}: walkable {}/{} cells, required {}–{}%",
+                    z.id,
+                    clear,
+                    z.cells.len(),
+                    limits[0],
+                    limits[1]
+                ));
+            }
+            let density = (z.cells.len() - clear) as f64 / z.cells.len() as f64;
             let [x, z0] = layout::center(z.b);
             let near_center = covered
                 .iter()
                 .any(|p| (2 * p[0] - x).abs() <= 3 && (2 * p[2] - z0).abs() <= 3);
-            let blank = largest_blank(&z.cells, covered, &lanes);
+            let blank = largest_blank(&z.cells, covered, lanes);
             let accent = accents.get(&z.id).copied().unwrap_or(0);
             if z.kind != "circulation" {
                 let centered = near_center || z.kind == "training";
@@ -584,7 +651,39 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
             if !visible.contains_key(&z.id) {
                 return Err(format!("{} lacks ceiling lighting", z.id));
             }
-            zones.push(json!({"zone":z.id,"floor_pieces":models.len(),"model_types":distinct,"floor_models":models,"coverage":fraction,"blocked_fraction":density,"central_focus":near_center,"largest_unassigned_square":blank,"elevated_accents":accent}));
+            let record = plan["furniture_zones"]
+                .as_array()
+                .ok_or("missing zone plan")?
+                .iter()
+                .find(|rec| rec["zone_id"] == z.id)
+                .ok_or("missing textile group plan")?;
+            let rugs = crate::rugs::audit(
+                z,
+                interior["operations"].as_array().ok_or("missing patch")?,
+                record,
+                &g,
+                thresholds.get(z),
+            )?;
+            let scene = crate::scenes::audit(
+                room,
+                z,
+                interior["operations"]
+                    .as_array()
+                    .ok_or("missing interior")?,
+                &g,
+                &d.furniture_preferences.resolve(&d.building_type, z),
+            )?;
+            let group = groups
+                .iter()
+                .find(|v| v["zone"] == z.id)
+                .ok_or("missing zone ratings")?;
+            if group["scoring"] != scene["scoring"] || group["ratings"] != scene["ratings"] {
+                return Err(format!(
+                    "{}: actual model ratings differ from the furniture plan",
+                    z.id
+                ));
+            }
+            zones.push(json!({"zone":z.id,"scene":scene,"rugs":rugs,"floor_pieces":models.len(),"model_types":distinct,"floor_models":models,"coverage":fraction,"walkable_cells":clear,"total_cells":z.cells.len(),"walkable_percent":100.0*clear as f64/z.cells.len() as f64,"walkable_bounds":limits,"blocked_fraction":density,"central_focus":near_center,"largest_unassigned_square":blank,"elevated_accents":accent}));
         }
     }
     for key in ["floor", "tabletop", "ceiling"] {
@@ -626,7 +725,7 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
         return Err("symmetry has no paired samples on a plane".into());
     }
     Ok(
-        json!({"style":intent(&d.building_type)?,"art_director_review":warnings,"routes":{"entry":q.entry,"path_cells":lanes.len(),"reachable_use_positions":targets.len()},
+        json!({"space":spatial,"style":intent(&d.building_type)?,"art_director_review":warnings,"routes":{"entry":q.entry,"path_cells":lanes.len(),"reachable_use_positions":targets.len()},
         "aesthetics":aesthetics,"immersive_entities":roots,"proxy_blocks":proxy_count,"furniture_by_room":catalog,"vanilla_furniture":0,"facilities":facilities,"layers":all_layers,"zones":zones,"surfaces":surfaces,"planes":planes,"preserved_structure":true}),
     )
 }

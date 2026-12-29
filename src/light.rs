@@ -19,6 +19,8 @@ pub struct Limits {
     pub symmetry_tolerance: f64,
     pub heights: Vec<i32>,
     pub budget: usize,
+    pub sky_level: f64,
+    pub min_sky_retained: f64,
     pub gain: f64,
     pub beam_slope: f64,
     pub level: i32,
@@ -37,6 +39,8 @@ impl Default for Limits {
             symmetry_tolerance: 1e-7,
             heights: vec![2],
             budget: 128,
+            sky_level: 10.,
+            min_sky_retained: 0.5,
             gain: 6.,
             beam_slope: 0.66,
             level: 15,
@@ -59,6 +63,8 @@ impl Limits {
             || self.symmetry_tolerance < 0.
             || !(1..=16).contains(&self.mount_pitch)
             || self.budget > 4096
+            || !(0.1..=100.).contains(&self.sky_level)
+            || !(0.0..=1.).contains(&self.min_sky_retained)
             || !(0.01..=1000.).contains(&self.gain)
             || !(0.1..=20.).contains(&self.beam_slope)
             || !(1..=15).contains(&self.level)
@@ -156,6 +162,28 @@ impl Field {
     }
 }
 
+pub fn through(g: &Grid, p: P) -> f64 {
+    if g.soft.contains(&p) {
+        return 1.;
+    }
+    if g.mask.contains(&p) {
+        return 0.;
+    }
+    let b = g.get(p);
+    if air(b) || b.contains(":light[") || b.contains("carpet") {
+        1.
+    } else if b.contains("tinted_glass") {
+        0.
+    } else if b.contains("stained_glass") {
+        0.6
+    } else if b.contains("glass") {
+        0.9
+    } else if b.contains("leaves") {
+        0.35
+    } else {
+        0.
+    }
+}
 // Voxel DDA from the centre of one cell to the other. Ties advance all axes,
 // so opposite rays see the same cells. Transparent media attenuate once per voxel.
 pub fn transmission(g: &Grid, a: P, b: P) -> f64 {
@@ -176,24 +204,8 @@ pub fn transmission(g: &Grid, a: P, b: P) -> f64 {
         if p == b {
             break;
         }
-        if g.mask.contains(&p) {
-            return 0.;
-        }
-        let spec = g.get(p);
-        if air(spec) || spec.contains("light[") || spec.contains("carpet") {
-            continue;
-        }
-        if spec.contains("glass") {
-            t *= if spec.contains("tinted") {
-                0.0
-            } else if spec.contains("stained") {
-                0.6
-            } else {
-                0.9
-            }
-        } else if spec.contains("leaves") {
-            t *= 0.35
-        } else {
+        t *= through(g, p);
+        if t == 0. {
             return 0.;
         }
     }
@@ -293,6 +305,7 @@ fn candidates(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<(Vec<Lamp>
                 if p[1] < y + 2
                     || !s.writable(p)
                     || !s.clearance(p)
+                    || crate::space::window(s, p).is_some()
                     || g.mask.contains(&p)
                     || !air(g.get(p))
                     || !solid(g.get([x, p[1] + 1, k]))
@@ -385,11 +398,13 @@ fn stats(plane: &Plane, values: &[f64]) -> (f64, f64, f64, f64, f64) {
         diff(&plane.edges),
     )
 }
-fn score(f: &Field, v: &[f64], c: &Limits) -> (usize, f64) {
+fn score(f: &Field, v: &[f64], c: &Limits, daylight: &[f64]) -> (usize, f64) {
     let mut bad = 0;
     let mut loss = 0.;
-    for &e in v {
-        let err = (c.min - e).max(e - c.max).max(0.);
+    for (i, &e) in v.iter().enumerate() {
+        let sun = daylight[i];
+        let err = (c.min - e).max(e + sun - c.max).max(0.);
+        loss += 0.015 * (e + sun - (c.min + c.max) * 0.5).powi(2);
         if err > 0. {
             bad += 1
         }
@@ -436,6 +451,13 @@ fn optimize(
         change(&mut base, &compute(l), 1.)
     }
     let matrix = lamps.iter().map(compute).collect::<Vec<_>>();
+    // Reserve headroom for a bright overcast sky. Every trial still has
+    // to light the whole room after dark, without any daylight credit.
+    let daylight = f
+        .points
+        .iter()
+        .map(|&p| crate::daylight::sky(g, p) * c.sky_level)
+        .collect::<Vec<_>>();
     let mut v = base.clone();
     let mut chosen = BTreeSet::new();
     let groups = orbits(lamps, rooms);
@@ -443,7 +465,7 @@ fn optimize(
     // Compare coordinated additions/removals first, then single-lamp corrections.
     for candidates in [groups, (0..lamps.len()).map(|i| vec![i]).collect()] {
         for _ in 0..c.budget.saturating_mul(2).min(512) {
-            let (bad, loss) = score(f, &v, c);
+            let (bad, loss) = score(f, &v, c, &daylight);
             if bad == 0 || remaining == 0 {
                 break;
             }
@@ -462,7 +484,7 @@ fn optimize(
                 for &i in group {
                     change(&mut next, &matrix[i], if remove { -1. } else { 1. })
                 }
-                let (errors, cost) = score(f, &next, c);
+                let (errors, cost) = score(f, &next, c, &daylight);
                 if errors == 0 || cost + 1e-9 < best {
                     action = Some((group, remove, next));
                     best = cost;
@@ -489,6 +511,90 @@ fn optimize(
     }
     Ok((chosen.into_iter().collect(), base))
 }
+fn day_report(
+    empty: &Grid,
+    installed: &Grid,
+    rooms: &[Room],
+    f: &Field,
+    night: &[f64],
+    c: &Limits,
+    defects: &mut Vec<Value>,
+) -> (Value, Value) {
+    let before = defects.len();
+    let mut airborne = BTreeMap::new();
+    let mut samples = vec![];
+    let mut combined = vec![];
+    for (&p, &e) in f.points.iter().zip(night) {
+        let clear = crate::daylight::sky(empty, p);
+        let visible = crate::daylight::sky(installed, p);
+        let day = e + visible * c.sky_level;
+        if day > c.max || day < c.min {
+            defects.push(json!({"type":"combined_daylight_bounds","at":p,"value":day}));
+        }
+        airborne.insert(p, (clear, visible));
+        samples.push(json!([p[0], p[1], p[2], clear, visible, e, day]));
+        combined.push(day);
+    }
+    let mut rows = vec![];
+    let mut notes = Vec::new();
+    let mut planes = f.planes.iter();
+    for r in rooms {
+        for &height in &c.heights {
+            let groups = std::iter::once((&r.cells, r.kind.as_str()))
+                .chain(r.zones.iter().map(|z| (&z.cells, z.kind.as_str())));
+            for (cells, theme) in groups {
+                let plane = planes
+                    .next()
+                    .expect("same room and zone order as the field");
+                let (lo, hi, mean, sym, step) = stats(plane, &combined);
+                let target = crate::daylight::target(theme);
+                let (mut clear, mut lit, mut useful) = (0., 0., 0usize);
+                // Count occupied reference cells as lost sky, rather than
+                // dropping them from both sides of the comparison.
+                for &[x, _, z] in cells {
+                    let p = [x, r.b[1] + height - 1, z];
+                    let &mut (a, b) = airborne
+                        .entry(p)
+                        .or_insert_with(|| (crate::daylight::sky(empty, p), 0.));
+                    clear += a;
+                    lit += b;
+                    useful += usize::from(b >= target);
+                }
+                let retained = if clear > 1e-9 {
+                    Some(lit / clear)
+                } else {
+                    None
+                };
+                let share = useful as f64 / cells.len() as f64;
+                if clear >= 0.15 && lit + 1e-9 < clear * c.min_sky_retained {
+                    defects.push(json!({"type":"window_blocked","area":plane.label,"y":plane.y,"retained":retained,"required":c.min_sky_retained}));
+                }
+                let advice = if clear < 1e-9 {
+                    "no_glazed_sky"
+                } else if share < 0.20 {
+                    "low_window_reach"
+                } else if step > c.max_step || lo < mean * c.min_uniformity {
+                    "review_daylight_gradient"
+                } else {
+                    "ok"
+                };
+                if advice != "ok" {
+                    notes.push(json!({"area":plane.label,"y":plane.y,"review":advice}));
+                }
+                rows.push(json!({"area":plane.label,"y":plane.y,"retained":retained,"useful_fraction":share,
+                  "target_sky_fraction":target,"empty_sky_mean":clear/cells.len() as f64,"final_sky_mean":lit/cells.len() as f64,
+                  "day_min":lo,"day_mean":mean,"day_max":hi,"day_uniformity":if mean>0.{lo/mean}else{0.},
+                  "day_adjacent_max":step,"day_symmetry_max":sym,"review":advice}));
+            }
+        }
+    }
+    (
+        json!({"model":"glazed diffuse sky / 112 rays / relative units","sky_level":c.sky_level,"min_retained":c.min_sky_retained,
+        "ok":before==defects.len(),"planes":rows,"review":notes}),
+        Value::Array(samples),
+    )
+}
+
 pub struct Lighting {
     pub plan: Value,
     pub patch: Option<Value>,
@@ -546,6 +652,13 @@ pub fn solve(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<Lighting> {
         ops.push(json!({"op_id":id,"kind":"place_fixture","block":l.block,"position":l.p,"anchor_id":l.anchor,"optional":false,
           "metadata":{"zone":l.zone,"offset":l.offset,"light_level":l.level}}));
     }
+    // Include the final visible fittings in the daylight occlusion pass.
+    let mut installed = g.clone();
+    for &i in &chosen {
+        installed.put(lamps[i].p, &lamps[i].block)?;
+    }
+    let (daylight, sky_samples) =
+        day_report(&s.grid, &installed, rooms, &f, &values, c, &mut defects);
     let ok = defects.is_empty() && chosen.len() <= c.budget;
     let mut plan = json!({"build_id":s.manifest["build_id"],"base_hash":s.manifest["base_hash"]});
     plan["schema"] = json!("svoxel.lighting_plan.v1");
@@ -556,9 +669,11 @@ pub fn solve(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<Lighting> {
     audit["model"] =
         json!("relative cosine inverse-square + voxel transmission, finite beam on added lights");
     audit["limits"] = json!(c);
+    audit["daylight"] = daylight;
     audit["gates"] = json!({"fixture_support":true,"floating_fixture":true,"fixture_collision":true,"window_obstruction":true,"light_budget":chosen.len()<=c.budget,
         "dark_zone":dark==0,"overexposure":bright==0,"symmetry":planes.iter().all(|p|p["symmetry_max"].as_f64().unwrap()<=c.symmetry_tolerance),
         "horizontal_uniformity":planes.iter().all(|p|p["uniformity"].as_f64().unwrap()>=c.min_uniformity && p["adjacent_max"].as_f64().unwrap()<=c.max_step)});
+    audit["gates"]["daylight"] = audit["daylight"]["ok"].clone();
     audit["existing_sources"] = json!(
         fixed
             .iter()
@@ -571,6 +686,16 @@ pub fn solve(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<Lighting> {
     let mut field = s.meta();
     field["columns"] = json!(["x", "y", "z", "relative_illuminance"]);
     field["samples"] = json!(samples);
+    field["sky_columns"] = json!([
+        "x",
+        "y",
+        "z",
+        "sky_empty",
+        "sky_furnished",
+        "night",
+        "combined"
+    ]);
+    field["sky_samples"] = sky_samples;
     Ok(Lighting {
         plan,
         patch: ok.then(|| s.patch("lighting", ops)),
@@ -631,8 +756,10 @@ mod tests {
             }],
         };
         let c = Limits::default();
-        assert_eq!(score(&f, &[9., 9., 9.], &c).0, 0);
-        assert!(score(&f, &[9., 9., 9.1], &c).0 > 0);
-        assert!(score(&f, &[6., 14., 6.], &c).0 > 0);
+        assert_eq!(score(&f, &[9., 9., 9.], &c, &[0.; 3]).0, 0);
+        assert!(score(&f, &[9.; 3], &c, &[6., 0., 0.]).0 > 0);
+        assert!(score(&f, &[4.; 3], &c, &[3.; 3]).0 > 0);
+        assert!(score(&f, &[9., 9., 9.1], &c, &[0.; 3]).0 > 0);
+        assert!(score(&f, &[6., 14., 6.], &c, &[0.; 3]).0 > 0);
     }
 }

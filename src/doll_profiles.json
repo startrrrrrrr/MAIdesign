@@ -1,0 +1,80 @@
+{
+  "pokeblocks:pokedoll_eevee": {
+    "styles": {
+      "warm": 100,
+      "country": 86,
+      "classic": 80,
+      "modern": 72,
+      "clean": 48,
+      "industrial": 36
+    },
+    "uses": {
+      "play": 100,
+      "display": 90,
+      "decor": 97
+    },
+    "scenes": {
+      "media": 100,
+      "conversation": 86,
+      "sleep": 94
+    },
+    "warmth": 86,
+    "tags": [
+      "装饰",
+      "玩偶"
+    ],
+    "confidence": 100
+  },
+  "pokeblocks:pokedoll_rowlet": {
+    "styles": {
+      "warm": 85,
+      "country": 100,
+      "classic": 78,
+      "modern": 69,
+      "clean": 61,
+      "industrial": 42
+    },
+    "uses": {
+      "play": 100,
+      "display": 90,
+      "decor": 98
+    },
+    "scenes": {
+      "media": 94,
+      "conversation": 100,
+      "sleep": 86
+    },
+    "warmth": 76,
+    "tags": [
+      "装饰",
+      "玩偶"
+    ],
+    "confidence": 100
+  },
+  "pokeblocks:pokedoll_mareep": {
+    "styles": {
+      "warm": 94,
+      "country": 91,
+      "classic": 70,
+      "modern": 74,
+      "clean": 75,
+      "industrial": 45
+    },
+    "uses": {
+      "play": 100,
+      "display": 90,
+      "decor": 95
+    },
+    "scenes": {
+      "media": 86,
+      "conversation": 94,
+      "sleep": 100
+    },
+    "warmth": 91,
+    "tags": [
+      "装饰",
+      "玩偶"
+    ],
+    "confidence": 100
+  }
+}

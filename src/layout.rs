@@ -164,14 +164,14 @@ pub fn missing(usage: &str, rooms: &[Room]) -> Res<BTreeSet<&'static str>> {
         .filter(|&t| !rooms.iter().any(|r| r.kind == t))
         .collect())
 }
-fn themes(kind: &str) -> Res<(&'static str, &'static str)> {
+pub(crate) fn themes(kind: &str) -> Res<(&'static str, &'static str)> {
     match kind {
-        "training" => Ok(("training", "conversation")),
+        "training" => Ok(("training", "equipment")),
         "care" => Ok(("care", "counter")),
         "passage" => Ok(("circulation", "circulation")),
         "living" => Ok(("media", "reading")),
         "lounge" => Ok(("conversation", "reading")),
-        "kitchen" => Ok(("cooking", "dining")),
+        "kitchen" => Ok(("cooking", "prep")),
         "bedroom" => Ok(("sleep", "study")),
         "bath" => Ok(("wash", "laundry")),
         "reception" => Ok(("counter", "conversation")),

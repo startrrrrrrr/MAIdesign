@@ -1,12 +1,16 @@
 [package]
 name = "maidesign"
-version = "0.4.0"
+version = "0.9.5"
 edition = "2024"
+default-run = "maidesign"
 rust-version = "1.89"
 license = "AGPL-3.0-or-later"
 description = "Deterministic, zone-centric interior and lighting passes for SVoxel"
 
 [dependencies]
+base64 = "0.22.1"
+ureq = {version="3.6",default-features=false,features=["rustls-no-provider","rustls-webpki-roots","gzip"]}
+rustls = {version="0.23",default-features=false,features=["ring","std","tls12"]}
 image = { version = "0.25", default-features = false, features = ["png"] }
 tempfile = "3.27.0"
 clap = { version = "4", features = ["derive"] }
@@ -16,3 +20,14 @@ serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 
 [profile.release]
 strip = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", optional = true, features = ["Win32_Foundation","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_UI_Controls_Dialogs","Win32_System_LibraryLoader"] }
+
+[features]
+viewer = ["dep:windows-sys"]
+
+[[bin]]
+name = "maidesign-viewer"
+required-features = ["viewer"]
+path = "src/viewer.rs"

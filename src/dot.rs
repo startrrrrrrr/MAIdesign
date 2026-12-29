@@ -281,9 +281,9 @@ fn exterior(job: &Path, base: &Path, d: &Design) -> Res<Request> {
         return Err("brief.md is empty".into());
     }
     let intent = style::intent(&d.building_type)?;
-    let key = digest(&json!(["mc-look-v1", brief, d.building_type, intent]));
+    let key = digest(&json!(["mc-look-v2", brief, d.building_type, intent]));
     let prompt = format!(
-        "先画一张 Minecraft 方块尺度的完整建筑外观设计图，展示体量、入口、屋顶、层高、门窗、庭院与主材关系。建筑用途 {}，风格 {}。{}",
+        "先画一张 Minecraft 方块尺度的完整建筑外观设计图，展示体量、入口、屋顶、层高、门窗、庭院与主材关系。主要起居、读写和备餐区安排能看见天空的侧窗，进深大时优先双向采光，结合屋檐遮阳和高窗保护卫浴隐私。建筑用途 {}，风格 {}。{}",
         d.building_type, intent, brief
     );
     Ok(Request::new(
@@ -301,7 +301,14 @@ fn exterior(job: &Path, base: &Path, d: &Design) -> Res<Request> {
         }],
     ))
 }
-fn interiors(base: &Path, s: &Shell, d: &Design, ext: &Value, recipe: &str) -> Res<Request> {
+fn interiors(
+    base: &Path,
+    s: &Shell,
+    d: &Design,
+    ext: &Value,
+    recipe: &str,
+    wire: &Value,
+) -> Res<Request> {
     let rooms = layout::plan(s, &d.building_type, &d.rooms)?;
     let missing = layout::missing(&d.building_type, &rooms)?;
     if !missing.is_empty() {
@@ -332,16 +339,70 @@ fn interiors(base: &Path, s: &Shell, d: &Design, ext: &Value, recipe: &str) -> R
             .map(layout::room_value)
             .collect::<Vec<_>>();
         frames.push(Frame{slot:format!("floor-{:02}",level+1),
-            prompt:format!("Minecraft 第 {} 层正俯视内饰设计图，依据 {} 清楚表达实际墙线、门窗、楼梯、功能边界、向心组团、使用面、通道与对称灯位。风格 {}。",level+1,json!(description),intent),
-            checks:vec!["top_down","matches_shell","matches_exterior","public_private","circulation","furniture_and_lighting"]});
+            prompt:format!("Minecraft 第 {} 层正俯视内饰设计图，依据 {} 清楚表达实际墙线、门窗、楼梯、功能边界、向心组团、使用面、通道与对称灯位。依照实际可见天空和窗光进深安排书桌与备餐台，不能用玻璃贴图假造采光。标清茶几整毯、床两侧下床毯和门前垫与其各自锚点。厨房含备餐区不设椅子或餐桌，独立餐厅才设餐椅。卧室含学习区禁放任何沙发，直背椅仅配小书桌。无对应功能时留空。风格 {}。",level+1,json!(description),intent),
+            checks:vec!["top_down","matches_shell","matches_exterior","public_private","circulation","furniture_and_lighting","rug_anchors","furniture_scenes","daylight_and_shading"]});
     }
     for (i, r) in rooms.iter().enumerate() {
         let groups = r
             .zones
             .iter()
-            .map(|z| json!({"theme":z.kind,"bounds":z.b,"furniture":crate::furniture::brief(&z.kind),"minimum_floor_pieces":if z.kind=="circulation"{0}else{crate::furniture::quotas(z.cells.len()).0}}))
+            .map(|z| json!({"theme":z.kind,"required_families":crate::scenes::required(&z.kind),"walkable_percent":crate::scenes::bounds(&z.kind),"bounds":z.b,"furniture":crate::furniture::brief(&z.kind),"minimum_raised_details":crate::scenes::minimum(&z.kind,z.cells.len()),"minimum_floor_pieces":if z.kind=="circulation"{0}else{crate::furniture::quotas(z.cells.len()).0}}))
             .collect::<Vec<_>>();
+        let cozy = crate::aesthetic::cozy(&d.building_type, &r.kind);
+        let plush = d
+            .quality
+            .as_ref()
+            .is_some_and(|q| q.mods.contains("pokeblocks"))
+            && crate::aesthetic::doll_room(&d.building_type, &r.kind, &r.zones[0].kind);
+        let scene = match r.kind.as_str() {
+            "kitchen" => {
+                "烹饪区必须有冰箱、水槽、灶台、操作岛台和备餐柜。冰箱前方逐扇留站位。全厨房无座椅、沙发和餐桌。按烹饪和备餐收纳分区，每个操作岛台放低砧板或烘焙组和较高器皿。另用挂勺、挂杯或备餐柜呼应。"
+            }
+            "bedroom" => {
+                "卧室含学习区禁止单人或多人沙发，书桌配一把正对桌面的直背椅，留出桌前净空。点缀座钟、叠书、相片、折毯和花器。"
+            }
+            "living" | "lounge" => {
+                "沙发只在休憩主组团，在沙发边、矮柜和墙上分层布置相框、书册、茶杯和花器。"
+            }
+            "bath" => {
+                "洗面柜和防滑垫、坐便器、收纳台配一种适合净空的淋浴或浴缸。干湿区错开，结合镜面、浴巾、香皂和卷巾。"
+            }
+            "dining" => {
+                "围桌对坐，同一餐桌摆低餐盘配较高茶点、水果或细颈瓶。餐边柜或墙上另配餐具。"
+            }
+            "study" | "reading" | "work" => {
+                "只安排书桌与配套直背椅、书架和文具，保留安静的工作面。"
+            }
+            _ => "按本组团可用家具清单选物，禁止跨区借家具补面积。",
+        };
+        let fabric = if cozy && r.kind != "bedroom" {
+            "用奶油色软垫、暖木、局部格纹与搭毯呼应，近景安排花器、书册或茶杯。"
+        } else if cozy {
+            "用暖木与奶油色床品，局部格纹和织物呼应。"
+        } else {
+            "按用途保持克制，保留操作面和有功能的物品，避免堆放居家装饰。"
+        };
+        let figures = if plush {
+            "按清单目标摆 1 至 3 件普通尺寸 PokeBlocks 玩偶。卧室优先用床头软枕，其余分散到独立的双格陈列矮柜或收纳柜，正面朝向活动区。无安全位置时少放。"
+        } else if cozy && matches!(r.kind.as_str(), "living" | "lounge" | "bedroom") {
+            "如选择布偶主题，只在稳固柜面摆一件沉浸家具布偶。"
+        } else {
+            "本板块不放玩偶。"
+        };
         let mut checks = vec![
+            "rug_anchors",
+            "entry_sequence",
+            "decor_by_function",
+            "furniture_scenes",
+            "surface_compositions",
+            "zone_essentials",
+            "walkable_range",
+            "window_and_door_clearance",
+            "clear_window_sightlines",
+            "each_item_accessible",
+            "storage_off_aisles",
+            "decor_visible_from_walkway",
+            "daylight_and_shading",
             "room_identity",
             "matches_shell",
             "anchor_and_space",
@@ -360,20 +421,46 @@ fn interiors(base: &Path, s: &Shell, d: &Design, ext: &Value, recipe: &str) -> R
                 "two_woods_max",
                 "accent_echoes",
                 "high_mid_low",
+                "plant_variety",
+                "selective_accents",
                 "four_layers",
                 "three_plant_levels",
                 "no_rainbow_flowers",
                 "tabletop_free",
                 "odd_grouping",
-                "doll_support",
             ]);
         }
+        if r.kind == "bedroom" {
+            checks.push("desk_chair_pair");
+        }
+        if r.kind == "kitchen" {
+            checks.push("no_kitchen_seating");
+            checks.push("fridge_access");
+        }
+        if r.zones
+            .iter()
+            .any(|z| crate::scenes::meal(&z.kind).is_some())
+        {
+            checks.extend(["paired_food_surface", "separate_food_display"]);
+        }
+        if r.kind == "bath" {
+            checks.push("wet_dry_layout");
+        }
+        if plush {
+            checks.push("doll_support");
+        }
         frames.push(Frame{slot:format!("room-{:03}",i+1),
-            prompt:format!("单独画一张 Minecraft 板块内部人视设计图，房间 {}，组团 {}。家具、地毯、壁饰和小摆件全部采用 Immersive Furniture。体现 {}，保留窗前、中心锚点和使用面。以素净大面衬托局部焦点，展示台面、壁饰、绿植、吊灯和合适的功能设施。普通板块基底、主题、点缀按60/30/10，地沉墙明顶轻。地毯向心围合，推门见焦点，通行绕开视锥，主件占地30%到45%。高低轮廓、桌面花艺、落地植物和顶面垂藤，桌面至少留40%净空。点缀色两至三处呼应。过渡空间保持通畅。",layout::room_value(r),json!(groups),intent),
+            prompt:format!("单独画一张 Minecraft 板块内部人视设计图，房间 {}，组团 {}。家具、地毯、壁饰和小摆件全部采用 Immersive Furniture。体现 {}，保留窗前、中心锚点和使用面。以素净大面衬托局部焦点，展示台面、壁饰、绿植、吊灯和合适的功能设施。普通板块基底、主题、点缀按60/30/10，地沉墙明顶轻。{scene}{fabric}{figures}按 space_intent 的窗前净空、入口、通往各门的路线和活动区组织。柜体优先背靠实墙，避开窗和主通道。逐件标明可走到的使用面或接近位置，挂画、花艺和摆件要能从可达站位看到。同一板块最多选一个合适的专题主景，也可留空。鱼缸、壁炉、乐器、玩具等按场景选用，禁止堆齐。高柜旁用中高植株和矮柜形成起伏，相邻房间变换叶形、花器和吊植。每张台面留净至少四成。只按已有家具和门洞铺毯，不补无归属的毯。门垫顺门宽，水槽和设备垫只在正面。推门见焦点，通行绕开视锥，普通组团主件占地30%到45%，遵守各组团可通行面积区间。窗帘与侧滑门只靠真实洞口旁的实墙。书桌和操作面优先侧采光，避免高柜挡窗或电视正对亮窗。高低轮廓、桌面花艺、落地植物和顶面垂藤，桌面至少留40%净空。点缀色两至三处呼应。过渡空间保持通畅。",layout::room_value(r),json!(groups),intent),
             checks});
     }
+    if !wire.is_null() {
+        for f in frames.iter_mut().filter(|f| f.slot.starts_with("floor-")) {
+            f.checks.push("wireframe_matches_shell");
+            f.prompt.push_str("核对 SVoxel 1.0.0 线框与实墙、檐口、开口和楼层的对应位置。结合结构验证遮挡、通行和采光。");
+        }
+    }
     let stamp = digest(&json!([
-        "mc-interior-v1",
+        "mc-interior-v2",
         s.manifest["base_hash"],
         recipe,
         ext,
@@ -386,7 +473,9 @@ fn interiors(base: &Path, s: &Shell, d: &Design, ext: &Value, recipe: &str) -> R
 // Export only measured geometry for the illustrator. No furniture is placed here.
 fn geometry(s: &Shell, d: &Design) -> Res<Value> {
     let mut rooms = vec![];
-    for r in layout::plan(s, &d.building_type, &d.rooms)? {
+    let layout = layout::plan(s, &d.building_type, &d.rooms)?;
+    let thresholds = crate::rugs::thresholds(s, &layout, d.quality.as_ref().map(|q| q.entry));
+    for r in &layout {
         let [x, y, z, u, top, w] = r.b;
         let mut edges = std::collections::BTreeMap::new();
         for j in y..=top {
@@ -403,12 +492,12 @@ fn geometry(s: &Shell, d: &Design) -> Res<Value> {
                 }
             }
         }
-        let finishes = crate::aesthetic::finishes(s, &r, &d.building_type)?;
-        rooms.push(json!({"palette":finishes,"room":layout::room_value(&r),"free_floor_cells":r.cells,"openings_and_stairs":edges,
-            "clusters":r.zones.iter().map(|z|json!({"id":z.id,"theme":z.kind,"bounds":z.b,"center_xz_twice":layout::center(z.b)})).collect::<Vec<_>>()}));
+        let finishes = crate::aesthetic::finishes(s, r, &d.building_type)?;
+        rooms.push(json!({"daylight":crate::daylight::survey(s,r,&layout),"palette":finishes,"room":layout::room_value(r),"free_floor_cells":r.cells,"openings_and_stairs":edges,
+            "clusters":r.zones.iter().map(|z|json!({"id":z.id,"theme":z.kind,"space_intent":crate::space::plan(s,z,d.quality.as_ref().map(|q|q.entry)),"furniture_scene":crate::scenes::selection(&d.building_type,r,z,d.quality.as_ref(),&d.furniture_preferences.resolve(&d.building_type,z)),"threshold_mats":thresholds.get(z),"bounds":z.b,"center_xz_twice":layout::center(z.b)})).collect::<Vec<_>>()}));
     }
     Ok(
-        json!({"furniture_catalog":crate::media::catalog(),"frame":s.meta(),"rooms":rooms,"client":d.quality,"style":style::intent(&d.building_type)?,"lighting":d.lighting}),
+        json!({"unavailable_thresholds":thresholds.skipped,"furniture_catalog":crate::media::catalog(),"frame":s.meta(),"rooms":rooms,"client":d.quality,"style":style::intent(&d.building_type)?,"lighting":d.lighting}),
     )
 }
 
@@ -451,6 +540,26 @@ fn artifact(path: &Path, raw: &[u8], previous: &Path, check: bool) -> Res<()> {
     Ok(())
 }
 
+// Each Dot job samples one seed before the first interior review. It is
+// pinned through every later planning, finish and read-only check step.
+fn resolve_seed(d: &mut Design, base: &Path, create: bool) -> Res<()> {
+    if d.layout_seed != 0 {
+        return Ok(());
+    }
+    let file = base.join("layout_seed.json");
+    if create && !file.try_exists().map_err(io)? {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?;
+        let seed = crate::scenes::rank(now.as_nanos() as u64, &base.to_string_lossy()).max(1);
+        atomic(&file, seed.to_string().as_bytes(), false)?;
+    }
+    d.layout_seed = read_json(&file)?
+        .as_u64()
+        .filter(|v| *v != 0)
+        .ok_or("invalid saved layout seed")?;
+    Ok(())
+}
 pub fn execute(args: Job) -> Res<Value> {
     let job = args.job.canonicalize().map_err(io)?;
     let base = job.join(".maidesign");
@@ -467,13 +576,30 @@ pub fn execute(args: Job) -> Res<Value> {
             .mods
             .contains("immersive_furniture")
     {
-        return Err("0.3 requires immersive_media=true and immersive_furniture in quality.mods for all rooms".into());
+        return Err("Dot requires immersive_media=true and immersive_furniture in quality.mods for all rooms".into());
     }
     if matches!(args.phase, Phase::Brief | Phase::Plan) {
         crate::media::preflight()?;
     }
     if args.exterior && args.phase != Phase::Review {
         return Err("--exterior applies to review only".into());
+    }
+    let rules = crate::harness::location()?;
+    crate::harness::enforce(&rules, &d)?;
+    if args.phase == Phase::Brief {
+        let path = job.join("brief.md");
+        let old = read(&path)?;
+        let updated = crate::harness::enrich(
+            &rules,
+            &d.building_type,
+            std::str::from_utf8(&old).map_err(|e| e.to_string())?,
+        )?;
+        if old != updated.as_bytes() {
+            if read(&path)? != old {
+                return Err("brief.md changed during preparation".into());
+            }
+            atomic(&path, updated.as_bytes(), true)?;
+        }
     }
     let art = job.join("views");
     let ext = exterior(&job, &art, &d)?;
@@ -494,48 +620,84 @@ pub fn execute(args: Job) -> Res<Value> {
             .map_err(io)?
             .with_file_name(format!("svoxel{}", std::env::consts::EXE_SUFFIX))
     };
-    let identity = json!([ext.stamp, approved, recipe_hash]);
+    let frame = crate::wireframe::Input::read(&job)?;
+    let frame_id = frame.identity();
+    let mut identity = json!([ext.stamp, approved, recipe_hash]);
+    if !frame_id.is_null() {
+        identity.as_array_mut().unwrap().push(frame_id.clone());
+    }
     let home = base.join(digest(&identity));
     let structure = home.join("structure");
     let runtime = base.join("svoxel");
     if args.phase == Phase::Shell && !home.exists() {
-        if read_json(&recipe)?["schema"] != "svoxel.recipe.v1" {
-            return Err("expected svoxel.recipe.v1".into());
-        }
         let stage = tempfile::tempdir_in(&base).map_err(io)?;
+        let effective = frame.prepare(&recipe, stage.path())?;
         let dir = stage.path().join("structure");
         run_svoxel(
             &exe,
             &runtime,
             &["structure", "generate"],
-            &recipe,
+            &effective,
             Some(&dir),
         )?;
         run_svoxel(&exe, &runtime, &["contract", "validate"], &dir, None)?;
         run_svoxel(&exe, &runtime, &["structure", "audit"], &dir, None)?;
-        Shell::load(&dir)?;
-        if hash(&read(&recipe)?) != recipe_hash {
-            return Err("recipe changed during build".into());
+        let shell = Shell::load(&dir)?;
+        let mut stamp = snapshot(&dir)?;
+        if !frame_id.is_null() {
+            stamp["wireframe"] = frame.verify(stage.path(), &shell.grid)?;
+            fs::remove_file(&effective).map_err(io)?;
         }
-        store(&stage.path().join("stamp.json"), &snapshot(&dir)?)?;
+        if hash(&read(&recipe)?) != recipe_hash
+            || crate::wireframe::Input::read(&job)?.identity() != frame_id
+        {
+            return Err("recipe or wireframe changed during build".into());
+        }
+        store(&stage.path().join("stamp.json"), &stamp)?;
         fs::rename(stage.path(), &home).map_err(io)?;
     }
     if !home.is_dir() {
         return Err(
-            "recipe or exterior changed. Run the shell phase before planning interiors".into(),
+            "recipe, wireframe or exterior changed. Run the shell phase before planning interiors"
+                .into(),
         );
-    }
-    if snapshot(&structure)? != read_json(&home.join("stamp.json"))? {
-        return Err("structure changed outside SVoxel".into());
     }
     let s = Shell::load(&structure)?;
+    let wire = frame.verify(&home, &s.grid)?;
+    let stamped = || -> Res<Value> {
+        let mut v = snapshot(&structure)?;
+        if !wire.is_null() {
+            v["wireframe"] = wire.clone();
+        }
+        Ok(v)
+    };
+    if stamped()? != read_json(&home.join("stamp.json"))? {
+        return Err("structure or wireframe changed outside SVoxel".into());
+    }
     if args.phase == Phase::Shell {
         return Ok(
-            json!({"structure":structure,"frame":s.meta(),"next":"Read the shell. Complete design.json in manifest coordinates, then run plan."}),
+            json!({"structure":structure,"frame":s.meta(),"wireframe":wire,"wireframe_directory":if home.join("wireframe").is_dir() {Some(home.join("wireframe"))}else{None},"next":"Read the shell. Complete design.json in manifest coordinates, then run plan."}),
         );
     }
-    let mut req = interiors(&art, &s, &d, &approved, &recipe_hash)?;
+    let source_config = json!(d);
+    let mut d = d;
+    resolve_seed(&mut d, &base, args.phase == Phase::Plan)?;
+    let design_key = if wire.is_null() {
+        recipe_hash.clone()
+    } else {
+        digest(&json!([recipe_hash, wire]))
+    };
+    let library =
+        crate::library::prepare(&job, &base, &s, &d, &design_key, args.phase == Phase::Plan)?;
+    let request_key = digest(&json!([design_key, library]));
+    let mut req = interiors(&art, &s, &d, &approved, &request_key, &wire)?;
     req.context = geometry(&s, &d)?;
+    req.context["library"] = library.clone();
+    req.context["community_geometry"] = crate::library::render();
+    if !wire.is_null() {
+        req.context["wireframe"] = wire.clone();
+    }
+    req.context["layout_seed"] = json!(d.layout_seed);
     if args.phase == Phase::Plan {
         let mut v = req.save()?;
         v["structure"] = json!(structure);
@@ -559,6 +721,13 @@ pub fn execute(args: Job) -> Res<Value> {
         .canonicalize()
         .map_err(io)?
         .join(output.file_name().ok_or("missing file name")?);
+    if output.parent() == Some(job.as_path())
+        && output
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("SVoxel_curves.schem"))
+    {
+        return Err("SVoxel_curves.schem is reserved for wireframe input".into());
+    }
     if output.starts_with(&base) || output.starts_with(&art) {
         return Err("choose a delivery path outside working files".into());
     }
@@ -574,15 +743,24 @@ pub fn execute(args: Job) -> Res<Value> {
     let raw = read(&result.join("final.schem"))?;
     let finish_checks = style::audit(&s, &d, &result, &raw)?;
     let mut latest = vec![];
+    let mut fresh = config(Some(&job.join("design.json")))?;
+    let source_changed = json!(fresh) != source_config;
+    resolve_seed(&mut fresh, &base, false)?;
     if ext.inspect(false, &mut latest)? != approved
         || req.inspect(false, &mut latest)? != reviewed
         || recipe_hash != hash(&read(&recipe)?)
         || exterior(&job, &art, &d)?.stamp != ext.stamp
-        || json!(config(Some(&job.join("design.json")))?) != json!(d)
-        || snapshot(&structure)? != read_json(&home.join("stamp.json"))?
+        || source_changed
+        || json!(fresh) != json!(d)
+        || crate::wireframe::Input::read(&job)?.identity() != frame_id
+        || frame.verify(&home, &s.grid)? != wire
+        || stamped()? != read_json(&home.join("stamp.json"))?
     {
         return Err("inputs changed during verification".into());
     }
+    crate::library::verify(&job, &base, &d, &design_key, &library)?;
+    report["library"] = library.clone();
+    report["community_furniture"] = crate::library::placements(&result)?;
     let receipt = base.join("accepted.json");
     let check = args.phase == Phase::Check;
     report["tool_version"] = json!(env!("CARGO_PKG_VERSION"));
@@ -600,19 +778,49 @@ pub fn execute(args: Job) -> Res<Value> {
     report["output"] = json!(output);
     report["sha256"] = json!(hash(&raw));
     report["recipe_sha256"] = json!(recipe_hash);
+    if !wire.is_null() {
+        report["wireframe"] = wire;
+    }
+    report["layout_seed"] = json!(d.layout_seed);
+    // Bind the exact approved files and protected inputs. A comparison can
+    // change selection preferences and mounting resources, never the limits.
+    let mut policy = json!(d);
+    policy["library_policy"] = crate::library::policy_key(&job)?;
+    for k in ["layout_seed", "furniture_preferences"] {
+        policy.as_object_mut().unwrap().remove(k);
+    }
+    for k in ["mount_pitch", "expand_mounts", "budget"] {
+        policy["lighting"].as_object_mut().unwrap().remove(k);
+    }
+    let proof = |request: &Request| -> Res<Value> {
+        let bytes = read(&request.dir.join("review.json"))?;
+        let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let expected = if request.stamp == ext.stamp {
+            &approved
+        } else {
+            &reviewed
+        };
+        if value != *expected {
+            return Err("review changed before receipt".into());
+        }
+        Ok(json!({"request_id":request.stamp,"sha256":hash(&bytes)}))
+    };
+    report["harness"] = json!({"building_type":d.building_type,"policy_sha256":digest(&policy),
+        "design_sha256":hash(&read(&job.join("design.json"))?),
+        "brief_sha256":hash(&read(&job.join("brief.md"))?),
+        "exterior":proof(&ext)?,"interiors":proof(&req)?});
+    report["atlas"] = crate::atlas::publish(&s, &d, &result, &base, &report, check)?;
     if check {
         let prior = read_json(&receipt)?;
-        for k in [
-            "tool_version",
-            "base_hash",
-            "views",
-            "output",
-            "sha256",
-            "recipe_sha256",
-        ] {
-            if prior[k] != report[k] {
-                return Err(format!("delivery receipt mismatch: {k}"));
-            }
+        if prior != report {
+            let key = report
+                .as_object()
+                .unwrap()
+                .keys()
+                .find(|k| prior[*k] != report[*k])
+                .map(String::as_str)
+                .unwrap_or("unexpected field");
+            return Err(format!("delivery receipt mismatch: {key}"));
         }
     }
     artifact(&output, &raw, &receipt, check)?;

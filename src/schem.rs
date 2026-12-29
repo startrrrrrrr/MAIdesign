@@ -90,8 +90,18 @@ impl Grid {
         }
     }
     pub fn load(raw: &[u8]) -> Res<Self> {
+        Self::decode(raw, false)
+    }
+    pub fn wireframe(raw: &[u8]) -> Res<Self> {
+        Self::decode(raw, true)
+    }
+    fn decode(raw: &[u8], wire: bool) -> Res<Self> {
         let buf = decompress_nbt_auto(raw)?;
-        let root = NbtCur::new(&buf).parse_root()?;
+        let mut root = NbtCur::new(&buf).parse_root()?;
+        // Curve exporters may name the NBT root itself instead of nesting it.
+        if wire && !root.contains_key("Schematic") && buf.starts_with(b"\x0a\x00\x09Schematic") {
+            root = Map::from([("Schematic".into(), V::Compound(root))]);
+        }
         let body = root
             .get("Schematic")
             .and_then(V::as_compound)
@@ -104,9 +114,13 @@ impl Grid {
         if int("Version")? != 3 {
             return Err("expected Sponge v3".into());
         }
+        if wire && int("DataVersion")? != 3955 {
+            return Err("expected SVoxel 1.0.0 wireframe DataVersion 3955".into());
+        }
         let (w, h, d) = (int("Width")?, int("Height")?, int("Length")?);
         if [w, h, d].iter().any(|&v| !(1..=32767).contains(&v))
-            || i64::from(w) * i64::from(h) * i64::from(d) > 16_000_000
+            || i64::from(w) * i64::from(h) * i64::from(d)
+                > if wire { 16_777_216 } else { 16_000_000 }
         {
             return Err("invalid or oversized volume".into());
         }
@@ -124,6 +138,15 @@ impl Grid {
             .get("Blocks")
             .and_then(V::as_compound)
             .ok_or("missing Blocks")?;
+        if wire {
+            for (node, key) in [(blocks, "BlockEntities"), (body, "Entities")] {
+                if let Some(v) = node.get(key)
+                    && v.as_list().is_none_or(|list| !list.is_empty())
+                {
+                    return Err("wireframe must not contain entities".into());
+                }
+            }
+        }
         let pal = blocks
             .get("Palette")
             .and_then(V::as_compound)

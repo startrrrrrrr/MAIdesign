@@ -1,4 +1,5 @@
 {
+  "layout_seed": 0,
   "building_type": "residential",
   "immersive_media": true,
   "rooms": [],
@@ -16,6 +17,8 @@
   },
   "lighting": {
     "level": 15,
+    "sky_level": 10,
+    "min_sky_retained": 0.5,
     "heights": [
       2
     ],
@@ -27,5 +30,21 @@
     "budget": 128,
     "expand_mounts": true,
     "mount_pitch": 3
+  },
+  "furniture_preferences": {
+    "default": {
+      "style": "auto",
+      "purpose": "auto",
+      "weights": {
+        "style": 20,
+        "purpose": 24,
+        "scene": 22,
+        "decor": 10,
+        "warmth": 8,
+        "fit": 9,
+        "variety": 7
+      }
+    },
+    "by_theme": {}
   }
 }

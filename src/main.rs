@@ -1,18 +1,28 @@
 mod aesthetic;
+mod atlas;
 mod base;
 mod codecs;
 mod contract;
+mod daylight;
 mod demo;
 mod digest;
 mod dot;
 mod furniture;
+mod harness;
 mod io_guard;
 mod layout;
+mod library;
 mod light;
 mod media;
 mod nbt;
+mod rugs;
+mod scenes;
 mod schem;
+mod scoring;
+mod space;
 mod style;
+mod view;
+mod wireframe;
 
 use clap::{Parser, Subcommand};
 use contract::{Shell, read_json, validate};
@@ -47,6 +57,8 @@ struct App {
 enum Action {
     /// Dot workflow. Only finish may publish a single reviewed .schem.
     Dot(dot::Job),
+    /// Search the furniture library or inspect a public native model.
+    Library(library::Cli),
     /// Generate an isolated two-storey test input, finish it and verify replay.
     Demo {
         #[arg(long)]
@@ -105,7 +117,9 @@ struct Generate {
 #[derive(Deserialize, Serialize, Debug)]
 #[serde(default, deny_unknown_fields)]
 struct Design {
+    furniture_preferences: scoring::Config,
     quality: Option<style::Quality>,
+    layout_seed: u64,
     immersive_media: bool,
     building_type: String,
     rooms: Vec<layout::RoomSpec>,
@@ -114,7 +128,9 @@ struct Design {
 impl Default for Design {
     fn default() -> Self {
         Self {
+            furniture_preferences: scoring::Config::default(),
             quality: None,
+            layout_seed: 0,
             immersive_media: true,
             building_type: "residential".into(),
             rooms: vec![],
@@ -128,6 +144,7 @@ fn config(p: Option<&Path>) -> Res<Design> {
     } else {
         Design::default()
     };
+    d.furniture_preferences.check()?;
     d.lighting.check()?;
     Ok(d)
 }
@@ -302,7 +319,14 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
                 "reviewed builds require Immersive Furniture and visible level 15 fixtures".into(),
             );
         }
-        furniture::furnish(&s, &rooms, &d.building_type, Some(q))?
+        furniture::furnish(
+            &s,
+            &rooms,
+            &d.building_type,
+            d.layout_seed,
+            &d.furniture_preferences,
+            Some(q),
+        )?
     } else {
         if !d.immersive_media {
             return Err(
@@ -310,7 +334,14 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
                     .into(),
             );
         }
-        furniture::furnish(&s, &rooms, &d.building_type, None)?
+        furniture::furnish(
+            &s,
+            &rooms,
+            &d.building_type,
+            d.layout_seed,
+            &d.furniture_preferences,
+            None,
+        )?
     };
     if d.quality.is_some() {
         audit["style"] = style::intent(&d.building_type)?;
@@ -354,11 +385,9 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
         }
     }
     let light_patch = result.patch.ok_or_else(|| {
-        format!(
-            "lighting rejected, {} violations; see {}",
-            result.audit["violations"].as_array().unwrap().len(),
-            dir_l.join("lighting_audit.json").display()
-        )
+        let issues=result.audit["violations"].as_array().unwrap();
+        let examples=issues.iter().take(3).collect::<Vec<_>>();
+        format!("lighting rejected, {} violations. First findings {}. Check the affected planes, glazing, furniture and mount positions.",issues.len(),json!(examples))
     })?;
     let lp = if write_l {
         light_patch.clone()
@@ -400,6 +429,7 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     report["unassigned_functions"] = audit["unassigned_functions"].clone();
     report["rooms"] = json!(rooms.len());
     report["clusters"] = json!(plan["furniture_zones"].as_array().unwrap().len());
+    report["daylight"] = result.audit["daylight"].clone();
     report["fixtures"] = result.audit["installed"].clone();
     report["valid_points"] = result.plan["coverage"]["valid_points"].clone();
     report["interior_blocks"] = audit["operations"].clone();
@@ -422,6 +452,7 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
 fn run() -> Res<Value> {
     match App::parse().command {
         Action::Dot(job) => dot::execute(job),
+        Action::Library(cli) => library::execute(cli),
         Action::Demo { out } => {
             fresh(&out)?;
             let input = out.join("structure");
@@ -483,6 +514,15 @@ fn run() -> Res<Value> {
     }
 }
 fn main() {
+    #[cfg(all(windows, feature = "viewer"))]
+    if std::env::args_os().len() == 1
+        && let Ok(exe) = std::env::current_exe()
+        && std::process::Command::new(exe.with_file_name("maidesign-viewer.exe"))
+            .spawn()
+            .is_ok()
+    {
+        return;
+    }
     match run() {
         Ok(v) => println!("{v}"),
         Err(e) => {

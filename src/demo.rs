@@ -27,7 +27,7 @@ pub fn create(out: &Path) -> Res<()> {
             }
             g.put(p, "minecraft:oak_planks")?
         } else if [-4, 0, 19, 29].contains(&x) || [0, 10].contains(&z) {
-            g.put(p, "minecraft:quartz_bricks")?
+            g.put(p, "minecraft:terracotta")?
         }
     }
     for i in 0..6 {
@@ -97,7 +97,7 @@ pub fn create(out: &Path) -> Res<()> {
     let bytes = g.encode()?;
     let mut m = json!({"schema":base::STRUCTURE_SCHEMA,"build_id":"maidesign-demo-house","mc_version":"1.21.1","seed":42,"origin":&b[..3],"bounds":b,
         "parts":parts,"openings":openings,"anchors":anchors,"protected_regions":protected,"reserved_volumes":reserve,
-        "palette":{"floor":"minecraft:oak_planks","wall":"minecraft:quartz_bricks"},"audit_ref":"structure_audit.json"});
+        "palette":{"floor":"minecraft:oak_planks","wall":"minecraft:terracotta"},"audit_ref":"structure_audit.json"});
     // Emulate SVoxel's structure generate -> load_world_headless import frame.
     for key in ["bounds", "origin"] {
         localize(&mut m[key])

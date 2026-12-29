@@ -55,7 +55,8 @@ fn two_storey_programs_and_groups() {
             rooms.iter().map(|r| r.level).collect::<Vec<_>>(),
             [0, 0, 1, 1]
         );
-        let (plan, patch, _) = furniture::furnish(&s, &rooms, usage, None).unwrap();
+        let (plan, patch, _) =
+            furniture::furnish(&s, &rooms, usage, 0, &Default::default(), None).unwrap();
         assert_eq!(plan["furniture_zones"].as_array().unwrap().len(), 6);
         for op in patch["operations"].as_array().unwrap() {
             let z = rooms
@@ -87,7 +88,9 @@ fn two_storey_programs_and_groups() {
                     })
                     .count()
             };
-            for key in ["coffee", "sofa", "tv", "runner"] {
+            assert_eq!(instances("coffee") + instances("coffee_compact"), 1);
+            assert_eq!(instances("runner"), 0);
+            for key in ["linen_sofa", "tv"] {
                 assert_eq!(instances(key), 1)
             }
             let mut missing = patch.clone();
@@ -122,6 +125,21 @@ fn preserve_offset_and_existing_voxels() {
     let s = t.shell();
     let out = t.0.join("output");
     finish(&t.0, &Design::default(), &out, Mode::Run).unwrap();
+    if let Some(node) = std::env::var_os("MAIDESIGN_CONTRACT_NODE") {
+        let result = std::process::Command::new(node)
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/scripts/check-contract.cjs"
+            ))
+            .arg(&t.0)
+            .arg(&out)
+            .status()
+            .unwrap();
+        assert!(
+            result.success(),
+            "independent SVoxel schema/photometry checks failed"
+        );
+    }
     let mut built = Grid::load(&fs::read(out.join("final.schem")).unwrap()).unwrap();
     assert_eq!(built.offset, [-4, 64, 0]);
     built.align(s.grid.b).unwrap();
@@ -172,7 +190,8 @@ fn duplicate_write_protected_cell_and_wrong_anchor() {
     let t = Fixture::new();
     let s = t.shell();
     let rooms = layout::plan(&s, "residential", &[]).unwrap();
-    let (_, mut p, _) = furniture::furnish(&s, &rooms, "residential", None).unwrap();
+    let (_, mut p, _) =
+        furniture::furnish(&s, &rooms, "residential", 0, &Default::default(), None).unwrap();
     let mut l = s.patch("lighting", vec![p["operations"][0].clone()]);
     assert!(
         apply(&s, &[("interior", &p), ("lighting", &l)])
@@ -299,4 +318,342 @@ fn palette_sampling_and_area_budgets_are_hard_gates() {
     assert!(aesthetic::table_fraction("tray") > 0.6);
     assert!(aesthetic::is_doll("pokeblocks:pokedoll_eevee[facing=east]"));
     assert!(!aesthetic::is_doll("pokeblocks:gigantic_pokedoll_eevee"));
+}
+
+#[test]
+fn anchor_math_respects_half_cells_and_all_turns() {
+    use layout::Cells;
+    use media::{plus, rot};
+    let p = [-7, 65, 12];
+    for n in 0..4 {
+        let local = |x, z| plus(p, rot([x, 0, z], n));
+        for key in ["coffee", "coffee_compact"] {
+            let tea = media::get(key).unwrap();
+            let carpet = rugs::attached(key, p, n).unwrap().cells();
+            let legs: Cells = carpet
+                .iter()
+                .copied()
+                .filter(|&v| !tea.soft(p, n, v))
+                .collect();
+            assert_eq!(legs.len(), 2);
+            assert_eq!(layout::connected(&carpet), carpet);
+            for i in [0, 2] {
+                assert_eq!(
+                    carpet.iter().map(|v| v[i]).sum::<i32>() * 2,
+                    legs.iter().map(|v| v[i]).sum::<i32>() * carpet.len() as i32
+                );
+            }
+        }
+        for key in ["bed", "quilt_bed"] {
+            let cloth = rugs::attached(key, p, n).unwrap().cells();
+            assert_eq!(
+                cloth,
+                Cells::from([local(-1, 0), local(-1, 1), local(3, 0), local(3, 1)])
+            );
+            assert!(cloth.is_disjoint(&media::get(key).unwrap().volume(p, n)));
+        }
+        assert_eq!(aesthetic::pillow(p, n), plus(local(0, 2), [0, 1, 0]));
+        for key in ["sink", "pc", "healer"] {
+            assert_eq!(
+                rugs::attached(key, p, n).unwrap().cells(),
+                Cells::from([local(0, -1)])
+            );
+        }
+        assert!(rugs::attached("table", p, n).is_none());
+    }
+}
+#[test]
+fn two_door_leaves_share_one_mat_behind_the_clearance() {
+    use contract::Volume;
+    let b = [0, 1, 1, 5, 3, 5];
+    let cells = (0..=5)
+        .flat_map(|x| (1..=5).map(move |z| [x, 1, z]))
+        .collect::<layout::Cells>();
+    let z = layout::Zone {
+        id: "hall.1".into(),
+        kind: "circulation".into(),
+        b,
+        cells: cells.clone(),
+    };
+    let rooms = [layout::Room {
+        id: "hall".into(),
+        kind: "passage".into(),
+        b,
+        cells,
+        zones: vec![z.clone()],
+        level: 0,
+    }];
+    let volume = |name: &str, bounds| Volume {
+        bounds,
+        volume_id: None,
+        kind: name.into(),
+    };
+    let s = Shell {
+        grid: Grid::empty([0, 0, 0, 5, 4, 5]),
+        manifest: json!({}),
+        anchors: vec![],
+        protected: vec![],
+        reserved: vec![volume("interior", b)],
+        openings: vec![volume("door", [2, 1, 0, 3, 2, 0])],
+    };
+    let mats = rugs::thresholds(&s, &rooms, Some([2, 1, 1]));
+    assert_eq!(mats.get(&z).len(), 1);
+    assert_eq!(
+        mats.get(&z)[0].cells(),
+        layout::Cells::from([[2, 1, 2], [3, 1, 2]])
+    );
+}
+#[test]
+fn bedside_pair_cannot_be_split_or_shifted() {
+    let p = [1, 1, 1];
+    let b = [0, 1, 0, 6, 4, 6];
+    let mut g = Grid::empty([0, 0, 0, 6, 5, 6]);
+    let group = rugs::attached("quilt_bed", p, 0).unwrap();
+    let cells = group.cells();
+    for &[x, y, z] in &cells {
+        g.put([x, y - 1, z], "minecraft:oak_planks").unwrap();
+        g.soft.insert([x, y, z]);
+    }
+    let z = layout::Zone {
+        id: "bed".into(),
+        kind: "sleep".into(),
+        b,
+        cells: (0..=6)
+            .flat_map(|x| (0..=6).map(move |k| [x, 1, k]))
+            .collect(),
+    };
+    let plan = json!({"rug_groups":[group],"focal":[2,1,1]});
+    let item = |k: &str, p: P, n: usize| {
+        let a = media::get(k).unwrap();
+        json!({"position":p,"block":a.blocks(p,n)[0].1,"metadata":{"zone":"bed","rotation_degrees":n*90,"model":a.stamp(k),"layer":a.layer}})
+    };
+    let mut ops = vec![
+        item("quilt_bed", p, 0),
+        item("runner", [0, 1, 1], 1),
+        item("runner", [4, 1, 1], 1),
+    ];
+    assert!(rugs::audit(&z, &ops, &plan, &g, &[]).is_ok());
+    ops.pop();
+    assert!(rugs::audit(&z, &ops, &plan, &g, &[]).is_err());
+    ops.push(item("runner", [3, 1, 0], 0));
+    assert!(rugs::audit(&z, &ops, &plan, &g, &[]).is_err());
+}
+#[test]
+fn quiet_rooms_do_not_inherit_residential_toys() {
+    assert!(aesthetic::doll_room("住宅", "living", "media"));
+    assert!(aesthetic::doll_room("homestay", "bedroom", "sleep"));
+    for (typ, room, zone) in [
+        ("住宅", "study", "study"),
+        ("住宅", "bedroom", "study"),
+        ("office", "meeting", "conference"),
+        ("research", "lounge", "conversation"),
+        ("cafe", "reading", "reading"),
+    ] {
+        assert!(!aesthetic::doll_room(typ, room, zone));
+    }
+}
+
+#[test]
+fn seating_is_bound_to_parent_room_and_zone() {
+    let seats = [
+        "chair",
+        "linen_chair",
+        "willow",
+        "reed",
+        "cloud",
+        "sofa",
+        "linen_sofa",
+        "settee",
+        "linen_settee",
+        "armchair",
+        "linen_armchair",
+    ];
+    assert_eq!(layout::themes("kitchen").unwrap(), ("cooking", "prep"));
+    for theme in ["cooking", "prep", "dining"] {
+        for key in seats {
+            assert!(!scenes::allows("kitchen", theme, key));
+        }
+        assert!(!scenes::allows("kitchen", theme, "table"));
+    }
+    for theme in ["sleep", "study"] {
+        for key in seats {
+            assert_eq!(
+                scenes::allows("bedroom", theme, key),
+                scenes::task_chair(key)
+            );
+        }
+        assert!(scenes::allows("bedroom", theme, "table"));
+    }
+    assert!(!scenes::allows("bedroom", "conversation", "linen_sofa"));
+    assert!(scenes::allows("dining", "dining", "linen_chair"));
+    assert!(scenes::allows("living", "media", "linen_sofa"));
+    assert!(!scenes::allows("living", "reading", "armchair"));
+    assert!(!scenes::allows("training", "training", "sofa"));
+    assert!(!scenes::allows("bedroom", "sleep", "unknown_model"));
+}
+#[test]
+fn bedroom_chair_requires_alignment_in_all_four_directions() {
+    let p = [-5, 10, 6];
+    for dir in 0..4 {
+        for x in 0..2 {
+            let seat = media::plus(p, media::rot([x, 0, -2], dir));
+            assert!(scenes::desk_chair_matches(p, dir, seat, (dir + 2) % 4));
+            assert!(!scenes::desk_chair_matches(p, dir, seat, dir));
+            assert!(!scenes::desk_chair_matches(
+                p,
+                dir,
+                media::plus(seat, [0, 1, 0]),
+                (dir + 2) % 4
+            ));
+        }
+        assert!(!scenes::desk_chair_matches(p, dir, p, (dir + 2) % 4));
+    }
+}
+#[test]
+fn detail_supports_and_toy_budgets_are_explicit() {
+    assert!(scenes::supports("bread_board", "island"));
+    assert!(!scenes::supports("bread_board", "table"));
+    assert!(scenes::supports("doll", "quilt_bed"));
+    assert!(scenes::supports("doll", "console"));
+    assert!(!scenes::supports("doll", "table"));
+    assert!(!scenes::supports("doll", "island"));
+    assert!(scenes::allows("kitchen", "prep", "cup_shelf"));
+    assert!(!scenes::allows("bedroom", "study", "kitchen_rail"));
+    assert_eq!([48, 49, 99, 100].map(scenes::doll_target), [1, 2, 2, 3]);
+    assert_eq!(
+        [40, 55, 81, 125].map(|a| scenes::minimum("sleep", a)),
+        [2, 3, 4, 5]
+    );
+    let ids = ["pillow_doll", "companion", "third_doll"].map(|role| aesthetic::doll("住宅", role));
+    assert!(ids.iter().all(|s| aesthetic::is_doll(s)));
+    assert_eq!(
+        ids.into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        3
+    );
+}
+
+#[test]
+fn essential_families_accept_alternatives_but_never_skip_cold_storage() {
+    let kitchen = ["sink", "enamel_range", "island", "cane_cabinet"];
+    assert_eq!(scenes::missing("cooking", kitchen.into_iter()), ["fridge"]);
+    for model in ["fridge", "icebox", "french_fridge"] {
+        assert!(scenes::allows("kitchen", "cooking", model));
+        assert!(!scenes::allows("bath", "wash", model));
+        assert!(
+            scenes::missing(
+                "cooking",
+                ["sink", "enamel_range", "island", "cane_cabinet", model].into_iter()
+            )
+            .is_empty()
+        );
+    }
+    for model in [
+        "alcove_shower",
+        "bath_tub",
+        "cedar_tub",
+        "rain_shower",
+        "shower",
+    ] {
+        assert!(
+            scenes::missing(
+                "wash",
+                ["basin", model, "compact_wc", "endtable"].into_iter()
+            )
+            .is_empty()
+        );
+        assert!(!scenes::allows("bedroom", "sleep", model));
+    }
+}
+#[test]
+fn scene_preferences_and_support_are_independent() {
+    assert!(scenes::allows("study", "reading", "gallery"));
+    assert!(!scenes::prefers("reading", "gallery"));
+    assert!(scenes::prefers("sleep", "gallery"));
+    assert!(scenes::supports("soap_set", "blue_drawers"));
+    assert!(!scenes::supports("soap_set", "wc"));
+    assert!(media::tabletop("cane_cabinet"));
+    assert_eq!(scenes::family("gingham_curtain"), "curtain");
+    assert_eq!(scenes::family("oak_door"), "door");
+    assert!(rugs::attached("basin", [0, 0, 0], 0).is_some());
+}
+#[test]
+fn each_theme_has_a_minimum_program_and_exact_open_area_limits() {
+    for theme in [
+        "cooking",
+        "prep",
+        "wash",
+        "laundry",
+        "sleep",
+        "media",
+        "conversation",
+        "reading",
+        "study",
+        "dining",
+        "training",
+        "equipment",
+        "conference",
+        "presentation",
+        "care",
+        "counter",
+        "circulation",
+    ] {
+        let [lo, hi] = scenes::bounds(theme);
+        assert!(lo < hi);
+        assert!(scenes::in_range(theme, lo, 100) && scenes::in_range(theme, hi, 100));
+        assert!(!scenes::in_range(theme, lo - 1, 100) && !scenes::in_range(theme, hi + 1, 100));
+        assert!(!scenes::in_range(theme, 0, 0));
+        assert!(!scenes::missing(theme, std::iter::empty()).is_empty());
+        assert!(scenes::minimum(theme, 49) >= 1);
+    }
+    assert!(scenes::in_range("cooking", 29, 49));
+    assert!(!scenes::in_range("cooking", 28, 49));
+    assert!(!scenes::in_range("cooking", 34, 49));
+}
+
+#[test]
+fn food_settings_require_the_same_rotated_top_and_a_second_display() {
+    for theme in ["cooking", "prep", "dining"] {
+        let rule = scenes::meal(theme).unwrap();
+        for n in 0..4 {
+            let mut items = [
+                (rule.base, [4, 2, 4], n),
+                (rule.low[0], [4, 3, 4], n),
+                (
+                    rule.high[0],
+                    media::plus([4, 3, 4], media::rot([1, 0, 0], n)),
+                    n,
+                ),
+                ("mug_rail", [9, 4, 9], n),
+            ];
+            assert!(scenes::meal_audit(theme, &items).is_ok());
+            assert!(scenes::meal_audit(theme, &items[..3]).is_err());
+            items[2].1 = [6, 3, 6];
+            assert!(scenes::meal_audit(theme, &items).is_err());
+            items[2].1 = items[1].1;
+            assert!(scenes::meal_audit(theme, &items).is_err());
+        }
+        assert!(!rule.fits(rule.low[0], rule.low[0]));
+    }
+}
+#[test]
+fn actual_heights_and_selective_accents() {
+    let mut edge = [([0, 0, 0], 42), ([1, 0, 0], 27), ([2, 0, 0], 16)];
+    assert!(aesthetic::stepped(&edge));
+    edge[1].0[0] = 9;
+    assert!(!aesthetic::stepped(&edge));
+    edge[1] = ([1, 0, 0], 16);
+    assert!(!aesthetic::stepped(&edge));
+    assert!(!scenes::eligible_feature("rag_bear", true, true));
+    assert!(!scenes::eligible_feature("wood_blocks", false, false));
+    assert!(!scenes::substantial("market_crate"));
+    for (family, count) in [("plant", 5), ("flowers", 4), ("vine", 4)] {
+        assert!(
+            scenes::models()
+                .filter(|k| scenes::family(k) == family)
+                .count()
+                >= count
+        );
+    }
 }

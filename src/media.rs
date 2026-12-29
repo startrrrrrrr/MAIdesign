@@ -21,6 +21,9 @@ pub struct Asset {
     pub name: String,
     pub content: i32,
     pub size: P,
+    pub height_px: i32,
+    #[serde(default)]
+    pub surface_px2: u32,
     pub bounds: B,
     pub light: i32,
     pub key: String,
@@ -28,20 +31,29 @@ pub struct Asset {
     pub layer: String,
     pub lift: i32,
     pub origin: String,
+    #[serde(default)]
+    pub table_on_rug: bool,
 }
 static CATALOG: LazyLock<BTreeMap<String, Asset>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("collection.json")).expect("bundled model index")
 });
 
 pub fn get(key: &str) -> Res<&'static Asset> {
+    if let Some(m) = crate::library::model(key) {
+        return Ok(&m.asset);
+    }
+    bundled(key)
+}
+pub fn bundled(key: &str) -> Res<&'static Asset> {
     CATALOG
         .get(key)
         .ok_or_else(|| format!("unknown Immersive Furniture model {key}"))
 }
 pub fn catalog() -> Value {
-    json!(CATALOG.iter().map(|(key,a)|json!({"key":key,"name":a.name,"size":a.size,"bounds":a.bounds,"layer":a.layer,"origin":a.origin})).collect::<Vec<_>>())
+    json!(CATALOG.iter().chain(crate::library::entries().map(|(k,m)|(k,&m.asset))).map(|(key,a)|json!({"key":key,"usage":crate::scenes::tags(key),"name":crate::library::label(key,&a.name),"size":a.size,"height_px":a.height_px,"surface_px2":a.surface_px2,"bounds":a.bounds,"layer":a.layer,"table_on_rug":a.table_on_rug,"origin":a.origin})).collect::<Vec<_>>())
 }
 pub fn preflight() -> Res<()> {
+    crate::scenes::registry(CATALOG.keys())?;
     for a in CATALOG.values() {
         a.fields()?;
     }
@@ -60,7 +72,11 @@ impl Asset {
         let dir = std::env::var_os("MAIDESIGN_FURNITURE")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("immersive_furniture/cache"));
-        let path = dir.join(format!("{}.nbt", self.key));
+        let path = if self.origin == "immersive-library" {
+            crate::library::blob(&self.sha256)?
+        } else {
+            dir.join(format!("{}.nbt", self.key))
+        };
         let data = read_file_bounded(
             &path,
             2 << 20,
@@ -87,7 +103,7 @@ impl Asset {
         Ok(f)
     }
     pub fn stamp(&self, key: &str) -> Value {
-        json!({"key":key,"name":self.name,"sha256":self.sha256,"content_id":self.content,"size":self.size,"origin":self.origin,"sub_offset":[8,self.lift,8]})
+        json!({"key":key,"library":crate::library::model(key).map(|m|&m.render["pin"]),"name":self.name,"sha256":self.sha256,"content_id":self.content,"size":self.size,"height_px":self.height_px,"surface_px2":self.surface_px2,"origin":self.origin,"sub_offset":[8,self.lift,8]})
     }
     pub fn volume(&self, p: P, n: usize) -> Cells {
         let [a, b, c, u, v, w] = self.bounds;
@@ -100,6 +116,19 @@ impl Asset {
             }
         }
         found
+    }
+    // A table and the continuous rug underneath share one native entity.
+    // Map the occupied voxel back to the local model before testing the legs.
+    pub fn soft(&self, origin: P, n: usize, cell: P) -> bool {
+        if self.layer == "rug" {
+            return true;
+        }
+        if !self.table_on_rug {
+            return false;
+        }
+        let [x, _, z] = rot(crate::layout::delta(cell, origin), (4 - n) % 4);
+        let mid = self.size[0] / 2;
+        z != 1 || x < mid - 1 || x > mid
     }
     pub fn blocks(&self, p: P, n: usize) -> Vec<(P, String)> {
         let mut ops = vec![];
@@ -145,7 +174,7 @@ pub fn embed(g: &mut Grid, p: P, op: &Value) -> Res<()> {
         if !inside(g.b, v) || !air(g.get(v)) || !g.mask.insert(v) {
             return Err(format!("overlapping furniture volume {v:?}"));
         }
-        if a.layer == "rug" {
+        if a.soft(p, n, v) {
             g.soft.insert(v);
         }
     }
@@ -165,6 +194,12 @@ pub fn validate(s: &Shell, patch: &Value) -> Res<()> {
         let p: P = serde_json::from_value(op["position"].clone()).map_err(|e| e.to_string())?;
         let block = op["block"].as_str().ok_or("missing block")?;
         if !block.starts_with("immersive_furniture:") {
+            // A single-cell master has no proxy to expose a substituted block.
+            if op["metadata"].get("model").is_some() {
+                return Err(format!(
+                    "foreign block replacing furniture master/proxy at {p:?}"
+                ));
+            }
             other.insert(p);
             continue;
         }
@@ -189,6 +224,10 @@ pub fn validate(s: &Shell, patch: &Value) -> Res<()> {
         if p != master || !inside(s.grid.b, p) {
             return Err("bad master position".into());
         }
+        let kind = crate::scenes::family(key);
+        if matches!(kind, "door" | "curtain") && opening(s, p, n, kind).is_none() {
+            return Err(format!("{} detached from its opening at {p:?}", a.name));
+        }
         let face = rot([0, 0, 1], n);
         for (at, b) in a.blocks(p, n) {
             if expected.insert(at, (b, owner.clone())).is_some() {
@@ -199,7 +238,8 @@ pub fn validate(s: &Shell, patch: &Value) -> Res<()> {
             if !volume.insert(at)
                 || !s.writable(at)
                 || !s.clearance(at)
-                || (a.layer != "rug" && crate::style::reserve_windows(s, at))
+                || crate::space::window(s, at).is_some()
+                || (!a.soft(p, n, at) && crate::style::reserve_windows(s, at))
             {
                 return Err(format!(
                     "{} conflicts with shell or opening at {at:?}",
@@ -211,7 +251,7 @@ pub fn validate(s: &Shell, patch: &Value) -> Res<()> {
                     "ceiling" if !crate::aesthetic::ceiling(&s.grid, at) => {
                         return Err(format!("unsupported hanging foliage {at:?}"));
                     }
-                    "tabletop" => props.push((plus(at, [0, -1, 0]), group)),
+                    "tabletop" => props.push((plus(at, [0, -1, 0]), group, key)),
                     "wall" if !crate::style::wall(&s.grid, plus(at, face)) => {
                         return Err(format!("{} missing wall support", a.name));
                     }
@@ -221,7 +261,7 @@ pub fn validate(s: &Shell, patch: &Value) -> Res<()> {
                     _ => {}
                 }
                 if tabletop(key) {
-                    tables.insert(at, group);
+                    tables.insert(at, (group, key));
                 }
             }
         }
@@ -229,13 +269,46 @@ pub fn validate(s: &Shell, patch: &Value) -> Res<()> {
     if provided != expected || !other.is_disjoint(&volume) {
         return Err("missing, changed or conflicting furniture master/proxy".into());
     }
-    for (p, g) in props {
-        if tables.get(&p) != Some(&g) {
+    for (p, g, key) in props {
+        if !tables
+            .get(&p)
+            .is_some_and(|&(zone, base)| zone == g && crate::scenes::supports(key, base))
+        {
             return Err(format!("unbacked tabletop detail at {p:?}"));
         }
     }
     Ok(())
 }
+// A side panel must be mounted next to a real opening. Search from
+// the jamb out to the first legal solid backing beyond the safety pad.
+pub fn opening(s: &Shell, p: P, n: usize, kind: &str) -> Option<(P, i32)> {
+    let back = |dx, dy| plus(p, rot([dx, dy, 1], n));
+    if !(0..2).all(|y| crate::style::wall(&s.grid, back(0, y))) {
+        return None;
+    }
+    for side in [-1, 1] {
+        for gap in [1, 2] {
+            let v = back(gap * side, 0);
+            let found = if kind == "door" {
+                crate::rugs::door(s, v)
+            } else {
+                [-1, 0, 1]
+                    .iter()
+                    .any(|&dy| s.grid.get(plus(v, [0, dy, 0])).contains("glass"))
+            };
+            if found {
+                return Some((v, side));
+            }
+            if !crate::style::wall(&s.grid, v) {
+                break;
+            }
+        }
+    }
+    None
+}
 pub fn tabletop(key: &str) -> bool {
-    matches!(key, "table" | "sideboard" | "endtable" | "island")
+    matches!(
+        crate::scenes::family(key),
+        "table" | "sideboard" | "endtable" | "island" | "console"
+    )
 }

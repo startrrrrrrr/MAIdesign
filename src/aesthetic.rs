@@ -125,6 +125,7 @@ fn value_level(id: &str) -> Option<u8> {
 }
 pub fn finishes(s: &Shell, r: &Room, typ: &str) -> Res<Value> {
     let mut scheme = palette(typ);
+    scheme["soft_furnishings"] = json!(cozy(typ, &r.kind));
     let mut woods = BTreeSet::new();
     let mut sample = [(0usize, 0usize); 3];
     let mut walls = 0;
@@ -261,6 +262,8 @@ pub fn recolor(mut fields: BTreeMap<String, V>, scheme: &Value) -> Res<BTreeMap<
             format!("{w}_planks")
         } else {
             match id {
+                "white_wool" if scheme["soft_furnishings"] == true => continue,
+                "brown_wool" if !warm => "light_gray_wool".into(),
                 "white_wool" | "smooth_sandstone" | "white_concrete" | "smooth_quartz" if warm => {
                     read(&scheme["base"])?
                 }
@@ -271,9 +274,9 @@ pub fn recolor(mut fields: BTreeMap<String, V>, scheme: &Value) -> Res<BTreeMap<
                 | "red_terracotta"
                 | "gold_block"
                 | "light_blue_concrete" => read(&scheme["accent"])?,
-                "green_terracotta" | "lime_terracotta" | "green_wool" | "moss_block" => {
-                    read(&scheme["foliage"])?
-                }
+                "green_wool" => "green_concrete".to_string(),
+                "moss_block" => "moss_block".to_string(),
+                "green_terracotta" | "lime_terracotta" => read(&scheme["foliage"])?,
                 "terracotta" | "brown_terracotta" | "light_blue_terracotta" => {
                     read(&scheme["theme"])?
                 }
@@ -339,10 +342,11 @@ pub fn review_grid(row: &Value) -> Res<Value> {
     }
     Ok(json!({"slot":row["slot"],"percent":totals,"accent_centres":groups}))
 }
-pub fn doll(typ: &str) -> &'static str {
-    if style::neutral(typ) {
-        "pokeblocks:pokedoll_cubchoo"
-    } else if matches!(typ, "courtyard" | "古风院落" | "cafe" | "咖啡馆") {
+pub fn doll(typ: &str, role: &str) -> &'static str {
+    if role == "third_doll" {
+        return "pokeblocks:pokedoll_mareep";
+    }
+    if (role == "companion") ^ matches!(typ, "cafe" | "咖啡馆") {
         "pokeblocks:pokedoll_rowlet"
     } else {
         "pokeblocks:pokedoll_eevee"
@@ -352,25 +356,14 @@ pub fn is_doll(block: &str) -> bool {
     matches!(
         block.split('[').next(),
         Some(
-            "pokeblocks:pokedoll_cubchoo"
+            "pokeblocks:pokedoll_mareep"
+                | "pokeblocks:pokedoll_cubchoo"
                 | "pokeblocks:pokedoll_rowlet"
                 | "pokeblocks:pokedoll_eevee"
         )
     )
 }
-pub fn portals(s: &Shell, z: &Zone, entry: P) -> Cells {
-    let mut gates = Cells::new();
-    for &p in &z.cells {
-        if p == entry
-            || layout::neighbors(p)
-                .iter()
-                .any(|&v| v == entry || s.grid.get(v).contains("_door["))
-        {
-            gates.insert(p);
-        }
-    }
-    gates
-}
+use crate::rugs::portals;
 pub fn visible(s: &Shell, z: &Zone, entry: P, focus: P, volume: &Cells) -> bool {
     let gates = portals(s, z, entry);
     let Some(&eye) = gates.iter().min_by_key(|&&p| layout::distance(p, entry)) else {
@@ -433,12 +426,21 @@ pub fn from_grid(g: &Grid, p: P) -> bool {
     solid(g.get(plus(p, [0, 1, 0])))
 }
 pub fn table_fraction(key: &str) -> f64 {
-    match key {
-        "flowers" => 0.32,
+    let measured = media::get(key)
+        .ok()
+        .filter(|m| m.surface_px2 > 0)
+        .map_or(1.0, |m| f64::from(m.surface_px2) / 256.);
+    measured.max(match crate::library::base(key) {
+        "flowers" | "soap_set" | "linen_rolls" => 0.32,
+        "camera" | "terrarium" | "chess" => 0.48,
+        "kettle" | "spice_jars" | "mail_tray" | "water_set" => 0.58,
+        "keepsakes" | "book_stack" | "clock" | "herb_pots" | "fruit_bowl" => 0.48,
+        "pencil_cup" => 0.40,
+        "bread_board" => 0.66,
         "bottles" | "writing" | "tray" => 0.66,
         "doll" => 1.,
-        _ => 1.,
-    }
+        _ => measured,
+    })
 }
 pub fn ceiling(g: &Grid, p: P) -> bool {
     crate::inside(g.b, plus(p, [0, 1, 0])) && from_grid(g, p)
@@ -455,19 +457,37 @@ pub fn primary(op: &Value) -> bool {
         .is_some_and(|s| s.starts_with(media::MAIN))
 }
 
-pub fn doll_room(kind: &str) -> bool {
+pub fn cozy(typ: &str, room: &str) -> bool {
     matches!(
-        kind,
-        "media"
-            | "conversation"
-            | "sleep"
-            | "reading"
-            | "study"
-            | "care"
-            | "counter"
-            | "training"
-            | "conference"
+        typ,
+        "residential" | "住宅" | "homestay" | "民宿" | "hotel" | "酒店" | "cafe" | "咖啡馆"
+    ) && matches!(
+        room,
+        "living" | "lounge" | "bedroom" | "dining" | "reception"
     )
+}
+pub fn doll_room(typ: &str, room: &str, theme: &str) -> bool {
+    cozy(typ, room)
+        && matches!(
+            (room, theme),
+            ("bedroom", "sleep") | ("living", "media") | ("lounge", "conversation")
+        )
+}
+pub fn pillow(p: P, n: usize) -> P {
+    plus(p, rot([0, 1, 2], n))
+}
+pub fn stepped(profile: &[(P, i32)]) -> bool {
+    profile.iter().any(|&(p, h)| {
+        h > 32
+            && profile.iter().any(|&(m, mid)| {
+                (17..=32).contains(&mid)
+                    && h - mid >= 4
+                    && layout::distance(p, m) <= 25
+                    && profile
+                        .iter()
+                        .any(|&(l, lo)| lo <= 16 && mid - lo >= 4 && layout::distance(p, l) <= 25)
+            })
+    })
 }
 pub fn perimeter(z: &Zone, p: P) -> bool {
     (p[0] - z.b[0])
@@ -486,12 +506,13 @@ fn item_face(op: &Value) -> Res<usize> {
 pub fn audit_room(
     s: &Shell,
     r: &Room,
-    typ: &str,
+    design: &crate::Design,
     q: &style::Quality,
     ops: &[Value],
     plans: &[Value],
     g: &Grid,
 ) -> Res<Value> {
+    let typ = design.building_type.as_str();
     let scheme = finishes(s, r, typ)?;
     let mut masters = vec![];
     let mut desks = BTreeMap::new();
@@ -499,11 +520,19 @@ pub fn audit_room(
     let mut layers = BTreeSet::new();
     let mut values = BTreeSet::new();
     let mut greenery = BTreeSet::new();
+    let mut green_models = BTreeSet::new();
+    let mut edge_heights = vec![];
+    let mut feature = None;
     let mut props = vec![];
     let mut devices = vec![];
     let mut rugs = vec![];
     let mut plants = vec![];
     let mut dolls = 0;
+    let mut pillows = BTreeMap::new();
+    let mut pillow_dolls = 0;
+    let mut doll_positions = Cells::new();
+    let mut upholstered = 0;
+    let mut filled = Cells::new();
     for op in ops.iter().filter(|o| o["metadata"]["room"] == r.id) {
         let m = &op["metadata"];
         if m["palette"] != scheme {
@@ -511,6 +540,7 @@ pub fn audit_room(
         }
         let b = op["block"].as_str().ok_or("missing block")?;
         let p = position(op)?;
+        filled.insert(p);
         if is_doll(b) {
             props.push((op, "doll"));
             continue;
@@ -524,41 +554,141 @@ pub fn audit_room(
         let (asset, n) = media::model(op)?;
         let k = key(op);
         masters.push(k);
+        if k == "quilt_bed" {
+            pillows.insert(pillow(p, n), (&m["zone"], n));
+        }
+        if matches!(
+            crate::library::base(k),
+            "linen_sofa" | "linen_armchair" | "linen_settee" | "quilt_bed" | "linen_chair"
+        ) {
+            upholstered += 1;
+            if !cozy(typ, &r.kind) {
+                return Err(format!("{} wrong soft furnishing profile", r.id));
+            }
+        }
+        if cozy(typ, &r.kind)
+            && matches!(
+                crate::library::base(k),
+                "sofa" | "armchair" | "settee" | "bed"
+            )
+        {
+            return Err(format!("{} missing soft furnishing variant", r.id));
+        }
         layers.insert(asset.layer.as_str());
         if asset.layer == "tabletop" {
             props.push((op, k))
         }
+        if asset.table_on_rug {
+            layers.insert("rug");
+        }
         if asset.layer == "rug" {
             rugs.extend(asset.volume(p, n));
         }
-        if matches!(k, "plant" | "flowers" | "vine") {
-            greenery.insert(k);
+        let family = crate::scenes::family(k);
+        if crate::scenes::feature(k).is_some()
+            && (feature.replace(k).is_some()
+                || m["zone"] != r.zones[0].id
+                || !crate::scenes::eligible_feature(
+                    k,
+                    cozy(typ, &r.kind),
+                    q.mods.contains("pokeblocks") && doll_room(typ, &r.kind, &r.zones[0].kind),
+                ))
+        {
+            return Err(format!(
+                "{} duplicated or incompatible focal decoration {k}",
+                r.id
+            ));
         }
-        if k == "plant" {
+        if matches!(family, "plant" | "flowers" | "vine") {
+            greenery.insert(family);
+            green_models.insert(k);
+        }
+        if family == "plant" {
             plants.push(p);
         }
-        if asset.layer == "floor" && r.zones.iter().any(|z| m["zone"] == z.id && perimeter(z, p)) {
-            values.insert(asset.size[1].min(3));
+        if asset.layer == "floor"
+            && r.zones.iter().any(|z| {
+                m["zone"] == z.id
+                    && asset
+                        .volume(p, n)
+                        .iter()
+                        .any(|&v| !asset.soft(p, n, v) && perimeter(z, v))
+            })
+        {
+            values.insert(((asset.height_px + 15) / 16).min(3));
+            edge_heights.push((p, asset.height_px));
         }
         if media::tabletop(k) {
             let space = (asset.size[0] * asset.size[2]) as f64;
             free.insert(p, 1.);
             for cell in asset.volume(p, n) {
-                desks.insert(
-                    cell,
-                    (p, space, &m["zone"], m["role"].as_str().unwrap_or("")),
-                );
+                desks.insert(cell, (p, space, &m["zone"], k));
             }
         }
-        if k == "vine" && !ceiling(&s.grid, p) {
+        if family == "vine" && !ceiling(&s.grid, p) {
             return Err("unsupported climbing foliage".into());
         }
     }
     for (op, key) in props {
         let p = position(op)?;
-        let (anchor, width, id, role) = *desks
+        let room_zone = r
+            .zones
+            .iter()
+            .find(|z| op["metadata"]["zone"] == z.id)
+            .ok_or("unknown tabletop zone")?;
+        if key == "doll" {
+            let zone = room_zone;
+            if !q.mods.contains("pokeblocks") || !doll_room(typ, &r.kind, &zone.kind) {
+                return Err(format!("{} doll outside a residential rest area", r.id));
+            }
+            let role = op["metadata"]["role"].as_str().ok_or("missing doll role")?;
+            let index = match role {
+                "pillow_doll" | "pokedoll" => 0,
+                "companion" => 1,
+                "third_doll" => 2,
+                _ => return Err(format!("{} invalid doll role", r.id)),
+            };
+            if index != doll_positions.len()
+                || index >= crate::scenes::doll_target(zone.cells.len())
+                || doll_positions.iter().any(|&v| layout::distance(p, v) < 9)
+            {
+                return Err(format!("{} crowded or misplaced doll", r.id));
+            }
+            doll_positions.insert(p);
+            if let Some(&(id, n)) = pillows.get(&p) {
+                if *id != op["metadata"]["zone"]
+                    || op["metadata"]["role"] != "pillow_doll"
+                    || item_face(op)? != n
+                    || g.get(p)
+                        != format!(
+                            "{}[facing={}]",
+                            design
+                                .furniture_preferences
+                                .resolve(typ, room_zone)
+                                .resolved_key(
+                                    room_zone,
+                                    "doll",
+                                    op["metadata"]["role"].as_str().ok_or("missing doll role")?
+                                ),
+                            media::DIR[n]
+                        )
+                {
+                    return Err(format!(
+                        "{} wrong pillow support or direction at {p:?}",
+                        r.id
+                    ));
+                }
+                dolls += 1;
+                pillow_dolls += 1;
+                continue;
+            }
+        }
+        let (anchor, width, id, support) = *desks
             .get(&plus(p, [0, -1, 0]))
             .ok_or_else(|| format!("{} prop lacks tabletop at {p:?}", r.id))?;
+        if !crate::scenes::supports(key, support) {
+            return Err(format!("{} cannot place {key} on {support}", r.id));
+        }
         if *id != op["metadata"]["zone"] {
             return Err("cross-room tabletop".into());
         }
@@ -572,8 +702,19 @@ pub fn audit_room(
             let focus: P = serde_json::from_value(op["metadata"]["focal"].clone())
                 .map_err(|e| e.to_string())?;
             let n = item_face(op)?;
-            let expected = format!("{}[facing={}]", doll(typ), media::DIR[n]);
-            if !matches!(role, "display_desk" | "desk" | "vanity" | "nightstand")
+            let expected = format!(
+                "{}[facing={}]",
+                design
+                    .furniture_preferences
+                    .resolve(typ, room_zone)
+                    .resolved_key(
+                        room_zone,
+                        "doll",
+                        op["metadata"]["role"].as_str().ok_or("missing doll role")?
+                    ),
+                media::DIR[n]
+            );
+            if op["metadata"]["role"] == "pillow_doll"
                 || g.get(p) != expected
                 || layout::distance(plus(p, rot([0, 0, -1], n)), focus)
                     >= layout::distance(p, focus)
@@ -592,17 +733,24 @@ pub fn audit_room(
             ));
         }
     }
-    let need = q.mods.contains("pokeblocks") && doll_room(&r.zones[0].kind);
+    let need = q.mods.contains("pokeblocks") && doll_room(typ, &r.kind, &r.zones[0].kind);
     if dolls > 3 || need && dolls == 0 {
         return Err(format!("{} needs 1–3 supported PokeBlocks accents", r.id));
     }
+    if cozy(typ, &r.kind)
+        && matches!(r.kind.as_str(), "living" | "lounge" | "bedroom")
+        && upholstered == 0
+    {
+        return Err(format!("{} missing upholstered anchor", r.id));
+    }
     let mut sight = vec![];
     if r.kind != "passage" {
-        if !["floor", "tabletop", "wall", "ceiling", "rug"]
+        if !["floor", "tabletop", "wall", "ceiling"]
             .iter()
             .all(|l| layers.contains(l))
             || greenery.len() != 3
             || values.len() != 3
+            || !stepped(&edge_heights)
         {
             return Err(format!(
                 "{} incomplete room layers {layers:?}, greenery {greenery:?}, edge profile {values:?}",
@@ -624,7 +772,7 @@ pub fn audit_room(
                 .filter(|&p| style::stand(g, p))
                 .collect();
             let gates = portals(s, z, q.entry);
-            if !visible(s, z, q.entry, focal, &g.mask)
+            if !visible(s, z, q.entry, focal, &filled)
                 || !transit(s, z, q.entry, focal, turn, &walking)
             {
                 return Err(format!(
@@ -632,12 +780,17 @@ pub fn audit_room(
                     z.id
                 ));
             }
-            sight.push(json!({"zone":z.id,"portal_cells":gates,"focus":focal,"protected_cone_cells":cone(z,focal,turn).len(),"open_plan_review":gates.is_empty()}));
+            let view = crate::view::profile(s, z, q.entry, focal, &walking, &filled);
+            if record["entry_view"] != json!(view) {
+                return Err(format!("{} changed entry route or sight distances", z.id));
+            }
+            let preference = view.as_ref().map(|v| v.preference(cozy(typ, &r.kind)));
+            sight.push(json!({"zone":z.id,"entry_view":view,"view_preference":preference,"portal_cells":gates,"focus":focal,"protected_cone_cells":cone(z,focal,turn).len(),"open_plan_review":gates.is_empty()}));
         }
     }
     Ok(
-        json!({"room":r.id,"scheme":scheme,"layers":layers,"edge_height_classes":values,"greenery":greenery,
-        "dolls":dolls,"tabletop_min_free":free.values().copied().fold(1.,f64::min),
+        json!({"room":r.id,"scheme":scheme,"layers":layers,"edge_heights_px":edge_heights,"feature":feature,"greenery_models":green_models,"edge_height_classes":values,"greenery":greenery,
+        "dolls":dolls,"doll_positions":doll_positions,"doll_target":if need {crate::scenes::doll_target(r.zones[0].cells.len())}else{0},"on_pillow":pillow_dolls,"upholstered":upholstered,"tabletop_min_free":free.values().copied().fold(1.,f64::min),
         "sightlines":sight,"model_count":masters.len()}),
     )
 }

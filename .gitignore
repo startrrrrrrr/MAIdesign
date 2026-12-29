@@ -16,3 +16,46 @@
 __pycache__/
 *.pyc
 /dist/
+
+# Private jobs, drawings, audit evidence and temporary probes at any depth
+job/
+jobs/
+views/
+delivery/
+.harness-probes/
+.harness-private/
+test-images/
+test_images/
+private-cache/
+**/immersive_furniture/cache/
+**/review.json
+**/review.template.json
+**/accepted.json
+**/requests.json
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.nbt.gz
+
+# Keep SVoxel curve designs, generated reports and local binary archives private.
+**/curves.json
+**/svoxel_curves.audit.json
+**/SVoxel_curves.audit.json
+**/combined.recipe.json
+**/SVoxel-1.0.0/
+svoxel-v1.0.0-win64.zip
+
+# Private community model blobs, cache references and per-job policies
+**/immersive-library/
+**/library.json
+**/library-index.json.gz
+**/library-*.json.gz
+
+# Keep independent studio scenes and private native geometry out of public source.
+**/studio.html
+**/studio.scene*.json
+**/studio.geometry*.json
+**/studio-private/
+**/library.request*.json

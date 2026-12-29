@@ -1,4 +1,52 @@
 {
+  "alcove_shower": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      2,
+      0
+    ],
+    "content": -1,
+    "height_px": 42,
+    "key": "09ed3ff6858cbd0554b8fed99f65d783fa8d6b635f37c9ca1d8daaf2e47a5043",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Hand shower niche",
+    "origin": "studio",
+    "sha256": "09ed3ff6858cbd0554b8fed99f65d783fa8d6b635f37c9ca1d8daaf2e47a5043",
+    "size": [
+      1,
+      3,
+      1
+    ]
+  },
+  "aquarium": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 31,
+    "key": "8344851c2f95a626ffe2bd09b8316509756253b6d66614ce334f4eba0ef7e007",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Planted aquarium with a pair of fish",
+    "origin": "studio",
+    "sha256": "8344851c2f95a626ffe2bd09b8316509756253b6d66614ce334f4eba0ef7e007",
+    "size": [
+      2,
+      2,
+      1
+    ]
+  },
   "armchair": {
     "bounds": [
       0,
@@ -9,17 +57,139 @@
       1
     ],
     "content": -1,
-    "key": "b95bc38ae4faa165a58893bbf409a7397096c3017a1f4a57d993e87ce937c277",
+    "height_px": 23,
+    "key": "8872aa03a5ea998ff4702305d2eaf0db07f9b9313cadd6bb0b4a4ea20bbe49cb",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Harbor reading chair",
     "origin": "studio",
-    "sha256": "b95bc38ae4faa165a58893bbf409a7397096c3017a1f4a57d993e87ce937c277",
+    "sha256": "8872aa03a5ea998ff4702305d2eaf0db07f9b9313cadd6bb0b4a4ea20bbe49cb",
     "size": [
       2,
       2,
       2
+    ]
+  },
+  "art_print": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "eb902e874932cc90da7e7141a435e4e4af8e073f40e383692d0d071f2a360e7f",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Herbarium",
+    "origin": "studio",
+    "sha256": "eb902e874932cc90da7e7141a435e4e4af8e073f40e383692d0d071f2a360e7f",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "baking_set": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 4,
+    "key": "3087d99e4eb8f5b8321450876fb39daaa2d6ada814051115e33fff894593c4ab",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Dough, flour and rolling pin",
+    "origin": "studio",
+    "sha256": "3087d99e4eb8f5b8321450876fb39daaa2d6ada814051115e33fff894593c4ab",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 140
+  },
+  "basin": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "985740ac83fe3446eafb95da26cac5a2185af32fbfb25ef5651ac234d4f5a531",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Brass bowl vanity",
+    "origin": "studio",
+    "sha256": "985740ac83fe3446eafb95da26cac5a2185af32fbfb25ef5651ac234d4f5a531",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "basket": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 14,
+    "key": "9108a6ef6db14b86cbf6163f140abdd70609642d4ba4a7bda7bd390b9680b34e",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Woven linen hamper",
+    "origin": "studio",
+    "sha256": "9108a6ef6db14b86cbf6163f140abdd70609642d4ba4a7bda7bd390b9680b34e",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "bath_tub": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "5722b25e8918607c6bef1dc45d4c3636e71d55cec08d7f1238c24f504dfa912b",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Rolled edge bath",
+    "origin": "studio",
+    "sha256": "5722b25e8918607c6bef1dc45d4c3636e71d55cec08d7f1238c24f504dfa912b",
+    "size": [
+      2,
+      1,
+      1
     ]
   },
   "bed": {
@@ -32,18 +202,117 @@
       3
     ],
     "content": -1,
-    "key": "c64b9ea70c20b5d1566a1b5a712735de928721769f04fc74183d88e05c0f2f25",
+    "height_px": 28,
+    "key": "877ce1667263156796eee1aad50915f9f4be4b38ee3552b230a289f8abf92202",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Meadow quilt double bed",
     "origin": "studio",
-    "sha256": "c64b9ea70c20b5d1566a1b5a712735de928721769f04fc74183d88e05c0f2f25",
+    "sha256": "877ce1667263156796eee1aad50915f9f4be4b38ee3552b230a289f8abf92202",
     "size": [
       3,
       2,
       4
     ]
+  },
+  "blankets": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "0e749f63f28e6afbd66b86c921412b7479bcbb4c5cac9c1389ba012c2f326731",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Blanket stand with folded quilts",
+    "origin": "studio",
+    "sha256": "0e749f63f28e6afbd66b86c921412b7479bcbb4c5cac9c1389ba012c2f326731",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "bloom_dish": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 6,
+    "key": "6cd77dee25c0151930c0ea6645824b5a891b926afe9dfd9ef61f65004fcafa80",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Low bowl with daisy rosettes",
+    "origin": "studio",
+    "sha256": "6cd77dee25c0151930c0ea6645824b5a891b926afe9dfd9ef61f65004fcafa80",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 100
+  },
+  "blue_drawers": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "8c87744ad5ec06138f7fdc7a34729be3b28410e76af181987954568c55348729",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Teal file drawers",
+    "origin": "studio",
+    "sha256": "8c87744ad5ec06138f7fdc7a34729be3b28410e76af181987954568c55348729",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "book_stack": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 6,
+    "key": "bf22a29cb5a1312f1a14ff5c74897d9ae0436b76eafa75ccf095544d7599f429",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Clothbound books with a ribbon",
+    "origin": "studio",
+    "sha256": "bf22a29cb5a1312f1a14ff5c74897d9ae0436b76eafa75ccf095544d7599f429",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 110
   },
   "books": {
     "bounds": [
@@ -55,13 +324,14 @@
       0
     ],
     "content": -1,
-    "key": "421dfded0d34f3753ec8dfe523d8f61f82d41b370f79d88e670ff2039be08c34",
+    "height_px": 32,
+    "key": "2b94ea2dea6bd61c001e0b871bf8d78d5fb90a7019d3992e41874291aff9c1de",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Library with sliding doors",
     "origin": "studio",
-    "sha256": "421dfded0d34f3753ec8dfe523d8f61f82d41b370f79d88e670ff2039be08c34",
+    "sha256": "2b94ea2dea6bd61c001e0b871bf8d78d5fb90a7019d3992e41874291aff9c1de",
     "size": [
       2,
       2,
@@ -78,16 +348,165 @@
       0
     ],
     "content": -1,
-    "key": "4df6b67243686ebf5cfbd48cd2f13f153a5598bf3b9dd32a8f56730880963a8a",
+    "height_px": 13,
+    "key": "5821b754fcb1f6eb504f4787d2b0c490c76cb7f3073e33827691faa3c3e1ae85",
     "layer": "tabletop",
     "lift": 8,
     "light": 0,
     "name": "Ceramic cruets",
     "origin": "studio",
-    "sha256": "4df6b67243686ebf5cfbd48cd2f13f153a5598bf3b9dd32a8f56730880963a8a",
+    "sha256": "5821b754fcb1f6eb504f4787d2b0c490c76cb7f3073e33827691faa3c3e1ae85",
     "size": [
       1,
       1,
+      1
+    ],
+    "surface_px2": 168
+  },
+  "bread_board": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 6,
+    "key": "145c953fca0e076a98d2b6df35b630e73acd6897bd12290bbab6ec9f5d8fab17",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Sliced loaf on a maple board",
+    "origin": "studio",
+    "sha256": "145c953fca0e076a98d2b6df35b630e73acd6897bd12290bbab6ec9f5d8fab17",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 168
+  },
+  "bud_vase": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "9121511a41993c7728ad81ba1ec2e1183f8c21ad994cbebd5fc287aee8804a4b",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Three meadow stems in glazed ceramic",
+    "origin": "studio",
+    "sha256": "9121511a41993c7728ad81ba1ec2e1183f8c21ad994cbebd5fc287aee8804a4b",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 50
+  },
+  "camera": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 8,
+    "key": "f2bc51a70b5cae77f11e5bc590af620cf5f127b9c1a519d8122cc2e3a18c8f04",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Camera on an album",
+    "origin": "studio",
+    "sha256": "f2bc51a70b5cae77f11e5bc590af620cf5f127b9c1a519d8122cc2e3a18c8f04",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 90
+  },
+  "cane_cabinet": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "e2ed26931740fce98542602c9d76fd67f6fae486b7dde7b29bdc49238104b7a8",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Woven cupboard",
+    "origin": "studio",
+    "sha256": "e2ed26931740fce98542602c9d76fd67f6fae486b7dde7b29bdc49238104b7a8",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "cedar_tub": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "1dc24cbfa4208951f425a06a3f84f9df2f110707d7f39c7cfd96985e9fe89da4",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Cedar soaking bath",
+    "origin": "studio",
+    "sha256": "1dc24cbfa4208951f425a06a3f84f9df2f110707d7f39c7cfd96985e9fe89da4",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "ceramic_tower": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      2,
+      0
+    ],
+    "content": -1,
+    "height_px": 39,
+    "key": "65ee52bbc1ba023ce59b6b48a257c3b731dd373503989e186e48488f886e6167",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Open crockery hutch",
+    "origin": "studio",
+    "sha256": "65ee52bbc1ba023ce59b6b48a257c3b731dd373503989e186e48488f886e6167",
+    "size": [
+      1,
+      3,
       1
     ]
   },
@@ -101,18 +520,94 @@
       0
     ],
     "content": -1,
-    "key": "2b68b75199234ee737dc9bdc51d76a8da5dd30b89f2c5be96010ac0cad9b92e2",
+    "height_px": 16,
+    "key": "dbc2daceab9bed99bf9be3b7ec5c40ecec9d4e985d3886b7a7b77966b3d5c68f",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Elm cafe chair",
     "origin": "studio",
-    "sha256": "2b68b75199234ee737dc9bdc51d76a8da5dd30b89f2c5be96010ac0cad9b92e2",
+    "sha256": "dbc2daceab9bed99bf9be3b7ec5c40ecec9d4e985d3886b7a7b77966b3d5c68f",
     "size": [
       1,
       1,
       1
     ]
+  },
+  "chess": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 3,
+    "key": "129bcd8a257cab7761702393d89e4096764112cf5ce4d9e655c15203a055120b",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Inlaid chess set",
+    "origin": "studio",
+    "sha256": "129bcd8a257cab7761702393d89e4096764112cf5ce4d9e655c15203a055120b",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 100
+  },
+  "chop_board": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 4,
+    "key": "014d0968be5a31eba00a110baf91d9a33b6ce7f5459356c6c7a34cda7eb2d8fb",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Cut greens, carrot and paring knife",
+    "origin": "studio",
+    "sha256": "014d0968be5a31eba00a110baf91d9a33b6ce7f5459356c6c7a34cda7eb2d8fb",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 140
+  },
+  "clock": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 9,
+    "key": "914084be3df1d252e58af3c8928d8f54be8201335b87752aef28d36582be21c4",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Brass clock and folded note",
+    "origin": "studio",
+    "sha256": "914084be3df1d252e58af3c8928d8f54be8201335b87752aef28d36582be21c4",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 80
   },
   "cloud": {
     "bounds": [
@@ -124,13 +619,14 @@
       0
     ],
     "content": -1,
-    "key": "b75d47eb3b9748f75496c862130e0396b0fba71c9c50e8229d3b1252fb4948f1",
+    "height_px": 21,
+    "key": "b4a8cb516baf23c43dd1fcd408db1669573bd31992788c5387d121effa39f7ff",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Ivory cushion chair",
     "origin": "studio",
-    "sha256": "b75d47eb3b9748f75496c862130e0396b0fba71c9c50e8229d3b1252fb4948f1",
+    "sha256": "b4a8cb516baf23c43dd1fcd408db1669573bd31992788c5387d121effa39f7ff",
     "size": [
       1,
       2,
@@ -142,21 +638,144 @@
       0,
       0,
       0,
+      3,
+      0,
+      2
+    ],
+    "content": -1,
+    "height_px": 14,
+    "key": "75bea25e43367ba5acb0a608528c84ecd85bc549c0526739d5dec354723c194e",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Woven tea setting 4x3",
+    "origin": "studio",
+    "sha256": "75bea25e43367ba5acb0a608528c84ecd85bc549c0526739d5dec354723c194e",
+    "size": [
+      4,
+      1,
+      3
+    ],
+    "table_on_rug": true
+  },
+  "coffee_compact": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      2
+    ],
+    "content": -1,
+    "height_px": 14,
+    "key": "2ec839ea6f163ea3256440a12847f3aaa188acb61ec960efb954fd0ebc0ea33a",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Woven tea setting 2x3",
+    "origin": "studio",
+    "sha256": "2ec839ea6f163ea3256440a12847f3aaa188acb61ec960efb954fd0ebc0ea33a",
+    "size": [
+      2,
+      1,
+      3
+    ],
+    "table_on_rug": true
+  },
+  "compact_wc": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "a7cccd506e1ad2c55b92f1382c1cd12c7a9d31e2a7d26c3b517e1ef9ad7e0d71",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Low cistern",
+    "origin": "studio",
+    "sha256": "a7cccd506e1ad2c55b92f1382c1cd12c7a9d31e2a7d26c3b517e1ef9ad7e0d71",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "console": {
+    "bounds": [
+      0,
+      0,
+      0,
       1,
       0,
       0
     ],
     "content": -1,
-    "key": "914315b3c283521be55c8bfc0f9e2bda4374bb87e1a63b19d79a34e8690fa44a",
+    "height_px": 16,
+    "key": "e02ace08fcea6e5c1873f51a6e901b6e19ba16e7fa980f074f992dbf4165417f",
     "layer": "floor",
     "lift": 8,
     "light": 0,
-    "name": "Rounded tea bench",
+    "name": "Low display cabinet with linen drawers",
     "origin": "studio",
-    "sha256": "914315b3c283521be55c8bfc0f9e2bda4374bb87e1a63b19d79a34e8690fa44a",
+    "sha256": "e02ace08fcea6e5c1873f51a6e901b6e19ba16e7fa980f074f992dbf4165417f",
     "size": [
       2,
       1,
+      1
+    ]
+  },
+  "cup_shelf": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "45b1c889e2a06068b18da594812c54221e189a0814e66b9cb24727751714961c",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Hanging mugs and spice pots",
+    "origin": "studio",
+    "sha256": "45b1c889e2a06068b18da594812c54221e189a0814e66b9cb24727751714961c",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "curtain": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 32,
+    "key": "10924a5d954fa8b99ffdce18e5a20235f2457173b70c760b6b29a94938a164af",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Tieback linen",
+    "origin": "studio",
+    "sha256": "10924a5d954fa8b99ffdce18e5a20235f2457173b70c760b6b29a94938a164af",
+    "size": [
+      1,
+      2,
       1
     ]
   },
@@ -170,16 +789,65 @@
       0
     ],
     "content": -1,
-    "key": "640b95b47b2391fefe1e5162c28826af47fc4682a2077c1a432b8ee0e84c637c",
+    "height_px": 32,
+    "key": "6e5738425c538942b2fea7cf5d1d51ed56778e3f0876830627dd33556eed288a",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Tea and pottery tower",
     "origin": "studio",
-    "sha256": "640b95b47b2391fefe1e5162c28826af47fc4682a2077c1a432b8ee0e84c637c",
+    "sha256": "6e5738425c538942b2fea7cf5d1d51ed56778e3f0876830627dd33556eed288a",
     "size": [
       1,
       2,
+      1
+    ]
+  },
+  "double_welcome": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 1,
+    "key": "66116f2b8d072e7de43193780b90b959f8f767a41daef8002f220a0bc20fb525",
+    "layer": "rug",
+    "lift": 8,
+    "light": 0,
+    "name": "Double threshold weave",
+    "origin": "studio",
+    "sha256": "66116f2b8d072e7de43193780b90b959f8f767a41daef8002f220a0bc20fb525",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "enamel_range": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "e0294652b9e768ccd852504fb72e04213fb6a8c07ae03aabac7b68297518cb09",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Enamel baking range",
+    "origin": "studio",
+    "sha256": "e0294652b9e768ccd852504fb72e04213fb6a8c07ae03aabac7b68297518cb09",
+    "size": [
+      1,
+      1,
       1
     ]
   },
@@ -193,13 +861,135 @@
       0
     ],
     "content": -1,
-    "key": "9ed69a15a94c2c8361909456041fe5f5a6d85e94622e7466b48a8d881bd6985e",
+    "height_px": 16,
+    "key": "42e28a1234eb99b5a6b1a90535dd64969e32b939ac620d5d63db65fd1644300f",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Single drawer",
     "origin": "studio",
-    "sha256": "9ed69a15a94c2c8361909456041fe5f5a6d85e94622e7466b48a8d881bd6985e",
+    "sha256": "42e28a1234eb99b5a6b1a90535dd64969e32b939ac620d5d63db65fd1644300f",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "fan_palm": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 28,
+    "key": "ed1d7b9e447eeb5c28d3acc6f4d30e39f3901862b5279cb698812c7f34352adf",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Rattan fan palm",
+    "origin": "studio",
+    "sha256": "ed1d7b9e447eeb5c28d3acc6f4d30e39f3901862b5279cb698812c7f34352adf",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "felt_bunny": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "3617dd4f9edbb4aa696f5212f312f6006b91ec7fd29765c3b6cceac3f18fbcef",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Long-eared felt rabbit",
+    "origin": "studio",
+    "sha256": "3617dd4f9edbb4aa696f5212f312f6006b91ec7fd29765c3b6cceac3f18fbcef",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 58
+  },
+  "fern_basket": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "b3fef00c348cd8500cb374bdbbf450d749d77ed86ebcdc809807f13c79d4ce22",
+    "layer": "ceiling",
+    "lift": 8,
+    "light": 0,
+    "name": "Slatted fern basket",
+    "origin": "studio",
+    "sha256": "b3fef00c348cd8500cb374bdbbf450d749d77ed86ebcdc809807f13c79d4ce22",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "floor_basket": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 12,
+    "key": "fbecd483dd099ef417b51af11a90256b58204dc33b6a73e0a5bd061acc87ce62",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Reed basket with a folded quilt",
+    "origin": "studio",
+    "sha256": "fbecd483dd099ef417b51af11a90256b58204dc33b6a73e0a5bd061acc87ce62",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "flower_hanger": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "6fd7d2f2c45da8aa6e32cec625d7392121e2d4b818323e59971147e598da81bc",
+    "layer": "ceiling",
+    "lift": 8,
+    "light": 0,
+    "name": "Trailing flowering basket",
+    "origin": "studio",
+    "sha256": "6fd7d2f2c45da8aa6e32cec625d7392121e2d4b818323e59971147e598da81bc",
     "size": [
       1,
       1,
@@ -216,16 +1006,261 @@
       0
     ],
     "content": -1,
-    "key": "d41bff17f68c5767f82a81aec6ff47097ba57896571131ecb61c4a68b7f5e130",
+    "height_px": 14,
+    "key": "50ace463420fa20f8691d590e36939ac52fa4a65885028c318a5a08f5f99a9f1",
     "layer": "tabletop",
     "lift": 8,
     "light": 0,
     "name": "Small arrangement",
     "origin": "studio",
-    "sha256": "d41bff17f68c5767f82a81aec6ff47097ba57896571131ecb61c4a68b7f5e130",
+    "sha256": "50ace463420fa20f8691d590e36939ac52fa4a65885028c318a5a08f5f99a9f1",
     "size": [
       1,
       1,
+      1
+    ],
+    "surface_px2": 53
+  },
+  "french_fridge": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 31,
+    "key": "b2ded74b7bfb5ea22b697fb5319b04a76840026ca6c617ee3ed2d840d3056563",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "French door refrigerator",
+    "origin": "studio",
+    "sha256": "b2ded74b7bfb5ea22b697fb5319b04a76840026ca6c617ee3ed2d840d3056563",
+    "size": [
+      2,
+      2,
+      1
+    ]
+  },
+  "fridge": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 31,
+    "key": "f57f0fb693ca259adfebcf71a7adcb678fb18b3169769d64b8c094e147afeaed",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Buttercream refrigerator",
+    "origin": "studio",
+    "sha256": "f57f0fb693ca259adfebcf71a7adcb678fb18b3169769d64b8c094e147afeaed",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "fruit_bowl": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 11,
+    "key": "44b15b9d06db35f4f01d4eaff56844ece68a24d8b3264bd53e0bce3ac732675e",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Stoneware fruit bowl",
+    "origin": "studio",
+    "sha256": "44b15b9d06db35f4f01d4eaff56844ece68a24d8b3264bd53e0bce3ac732675e",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 100
+  },
+  "gallery": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "a8330b21bb4863a6e66140767d491b03e52033de8b4ae8d8f49f9f71db799299",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Botanical prints and snapshots",
+    "origin": "studio",
+    "sha256": "a8330b21bb4863a6e66140767d491b03e52033de8b4ae8d8f49f9f71db799299",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "gingham_curtain": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 32,
+    "key": "8fda0f0fdd16f8bc957016a5c1d7c4be18f6bf464dd7e0d4bbe213ed57b9b7dc",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Checked valance",
+    "origin": "studio",
+    "sha256": "8fda0f0fdd16f8bc957016a5c1d7c4be18f6bf464dd7e0d4bbe213ed57b9b7dc",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "globe": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 12,
+    "key": "6281d6d28a8c601a8d74e9b21c6bb97798e959e43960e51b803d81af097ee7be",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Desk globe with brass meridian",
+    "origin": "studio",
+    "sha256": "6281d6d28a8c601a8d74e9b21c6bb97798e959e43960e51b803d81af097ee7be",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 74
+  },
+  "guitar_stand": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 30,
+    "key": "4d6835d7b00137373349dce2442e76b52be19ba796881d123f62ca18731a1663",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Acoustic guitar on a stand",
+    "origin": "studio",
+    "sha256": "4d6835d7b00137373349dce2442e76b52be19ba796881d123f62ca18731a1663",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "hearth": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 31,
+    "key": "2fa49aed2fe735e80cf5ca1f63ebf6a319dbcef874e6cd298b3d893bf866e205",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Carved stone mantel with copper grate",
+    "origin": "studio",
+    "sha256": "2fa49aed2fe735e80cf5ca1f63ebf6a319dbcef874e6cd298b3d893bf866e205",
+    "size": [
+      2,
+      2,
+      1
+    ]
+  },
+  "herb_pots": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 13,
+    "key": "e982a5fca3f8604ad5a95ad2ec8f056b22d76dd079df6ca3bbedbce2a3803e62",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Thyme and basil planters",
+    "origin": "studio",
+    "sha256": "e982a5fca3f8604ad5a95ad2ec8f056b22d76dd079df6ca3bbedbce2a3803e62",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 96
+  },
+  "icebox": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 31,
+    "key": "0b198a84a57dc964cff17c2ab0475f0387c4750a79d9fe787bdfa0c4f88af90b",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Sage bottom freezer",
+    "origin": "studio",
+    "sha256": "0b198a84a57dc964cff17c2ab0475f0387c4750a79d9fe787bdfa0c4f88af90b",
+    "size": [
+      1,
+      2,
       1
     ]
   },
@@ -239,20 +1274,143 @@
       0
     ],
     "content": -1,
-    "key": "5ea673128cfa2b805fe4157eb2dcd9cf29023ea664401c6a5fa408e4ddc293f3",
+    "height_px": 16,
+    "key": "2b3f5211e143995dc7f10ad62c5dc93bc84ab4c49db2c6b2ff961051c0849e5f",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Oak preparation island",
     "origin": "studio",
-    "sha256": "5ea673128cfa2b805fe4157eb2dcd9cf29023ea664401c6a5fa408e4ddc293f3",
+    "sha256": "2b3f5211e143995dc7f10ad62c5dc93bc84ab4c49db2c6b2ff961051c0849e5f",
     "size": [
       2,
       1,
       1
     ]
   },
-  "mat": {
+  "keepsake_shelf": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 14,
+    "key": "67eb9679704fce4da9b52eb6a5f0fc62361a9491bb47458a30fea0c3c103871f",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Small framed photograph and posy",
+    "origin": "studio",
+    "sha256": "67eb9679704fce4da9b52eb6a5f0fc62361a9491bb47458a30fea0c3c103871f",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "keepsakes": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 6,
+    "key": "b2e84bfd8a95c290b7dae8a338522ac0486d56a1b17adc638484e4ae644217c7",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Tea, journal and bookmark",
+    "origin": "studio",
+    "sha256": "b2e84bfd8a95c290b7dae8a338522ac0486d56a1b17adc638484e4ae644217c7",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 110
+  },
+  "kettle": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 8,
+    "key": "a160ab91ba7bdd45389197bc0c6d1f0a2052d2d200471d40c5c0525dedf02b4c",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Teapot with enamel mug",
+    "origin": "studio",
+    "sha256": "a160ab91ba7bdd45389197bc0c6d1f0a2052d2d200471d40c5c0525dedf02b4c",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 98
+  },
+  "key_board": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "b7d6ae96b90d52531c77db5620b33e4aa6fe4251b0d637f8bd18360e5eb60244",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Welcome key rack",
+    "origin": "studio",
+    "sha256": "b7d6ae96b90d52531c77db5620b33e4aa6fe4251b0d637f8bd18360e5eb60244",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "kit_rack": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 31,
+    "key": "e13022d9d5899c7b146bc9e3bcbc76579e96bb87e8270242637e6ea100e3eefe",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Equipment rack and rolled mats",
+    "origin": "studio",
+    "sha256": "e13022d9d5899c7b146bc9e3bcbc76579e96bb87e8270242637e6ea100e3eefe",
+    "size": [
+      2,
+      2,
+      1
+    ]
+  },
+  "kitchen_rail": {
     "bounds": [
       0,
       0,
@@ -262,15 +1420,306 @@
       0
     ],
     "content": -1,
-    "key": "f7b216b3e9cc4eeece59b6c023f2e80ff3105d79b68fc37ebd65becc2e6e05b0",
+    "height_px": 15,
+    "key": "2b51cd435b70771449a310b28ee2d7d3df2ccf5ee0417a4c5d492c2d7b7301e7",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Copper rail with utensils and gingham towel",
+    "origin": "studio",
+    "sha256": "2b51cd435b70771449a310b28ee2d7d3df2ccf5ee0417a4c5d492c2d7b7301e7",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "ladder_books": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 32,
+    "key": "79ca7704c3d3125c3f2a0d053ca2eb2b4c265ef907b4aeb55a8a733f1aff7ac3",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Leaning folios",
+    "origin": "studio",
+    "sha256": "79ca7704c3d3125c3f2a0d053ca2eb2b4c265ef907b4aeb55a8a733f1aff7ac3",
+    "size": [
+      2,
+      2,
+      1
+    ]
+  },
+  "larder": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 32,
+    "key": "9b187ceb348aa3b901d56360125370d3f09c4e1be475843b641d97e7ab90698a",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Open pantry of jars and crockery",
+    "origin": "studio",
+    "sha256": "9b187ceb348aa3b901d56360125370d3f09c4e1be475843b641d97e7ab90698a",
+    "size": [
+      2,
+      2,
+      1
+    ]
+  },
+  "lattice_door": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 31,
+    "key": "5fba3b512c383ca699856a82afc1109da541f811b459845442ad54fe58e559ed",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Parked lattice sliding door",
+    "origin": "studio",
+    "sha256": "5fba3b512c383ca699856a82afc1109da541f811b459845442ad54fe58e559ed",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "linen_armchair": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      1
+    ],
+    "content": -1,
+    "height_px": 23,
+    "key": "19a1235fe428f2dcdab55b70cae2b29d226fbc4accf84650da75b67492e17f19",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Honey linen armchair",
+    "origin": "studio",
+    "sha256": "19a1235fe428f2dcdab55b70cae2b29d226fbc4accf84650da75b67492e17f19",
+    "size": [
+      2,
+      2,
+      2
+    ]
+  },
+  "linen_chair": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 23,
+    "key": "ae7eeda078edf492fb9b52f9ca1511e01467f8b623feb6d31c664ead27f4423f",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Oatmeal padded chair",
+    "origin": "studio",
+    "sha256": "ae7eeda078edf492fb9b52f9ca1511e01467f8b623feb6d31c664ead27f4423f",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "linen_rolls": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 8,
+    "key": "698855337b5a78b353b11a91bfcd3767d866bcd9d815e2b1f402c25a5811e732",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Rolled washcloths",
+    "origin": "studio",
+    "sha256": "698855337b5a78b353b11a91bfcd3767d866bcd9d815e2b1f402c25a5811e732",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 55
+  },
+  "linen_settee": {
+    "bounds": [
+      0,
+      0,
+      0,
+      3,
+      1,
+      1
+    ],
+    "content": -1,
+    "height_px": 23,
+    "key": "243e6cfc0743d5361063a3436b1334209b09817311c6bba111db63cd01e10ca6",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Honey linen settee",
+    "origin": "studio",
+    "sha256": "243e6cfc0743d5361063a3436b1334209b09817311c6bba111db63cd01e10ca6",
+    "size": [
+      4,
+      2,
+      2
+    ]
+  },
+  "linen_sofa": {
+    "bounds": [
+      0,
+      0,
+      0,
+      2,
+      1,
+      1
+    ],
+    "content": -1,
+    "height_px": 23,
+    "key": "cd77d4186b5d0f428ad42cca033fc81461bf4fdb62acbf1fea05e0b1d1e59bdc",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Honey linen sofa",
+    "origin": "studio",
+    "sha256": "cd77d4186b5d0f428ad42cca033fc81461bf4fdb62acbf1fea05e0b1d1e59bdc",
+    "size": [
+      3,
+      2,
+      2
+    ]
+  },
+  "louvre_wardrobe": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 32,
+    "key": "5e872ec250043f72dd18001353f76b254938857887ad48a18858355f415e0f10",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Louvred armoire",
+    "origin": "studio",
+    "sha256": "5e872ec250043f72dd18001353f76b254938857887ad48a18858355f415e0f10",
+    "size": [
+      2,
+      2,
+      1
+    ]
+  },
+  "mail_tray": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 5,
+    "key": "957947aa6d7a7411f69d40537d817a0639c154d229b6d983dd59fcf2de0cd204",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Sealed letters",
+    "origin": "studio",
+    "sha256": "957947aa6d7a7411f69d40537d817a0639c154d229b6d983dd59fcf2de0cd204",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 96
+  },
+  "market_crate": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 10,
+    "key": "7c8192ba2f5fdc085ee03acd15ec0063d0408a56de19d41c7b7f2c25caae1f05",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Slatted produce crate",
+    "origin": "studio",
+    "sha256": "7c8192ba2f5fdc085ee03acd15ec0063d0408a56de19d41c7b7f2c25caae1f05",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "mat": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 1,
+    "key": "406c539c4129a627e9a95d8f728cf5f93fe5133ecff5e48fe813d6e16411d6a2",
     "layer": "rug",
     "lift": 8,
     "light": 0,
-    "name": "Sage bath mat",
+    "name": "Washstand mat",
     "origin": "studio",
-    "sha256": "f7b216b3e9cc4eeece59b6c023f2e80ff3105d79b68fc37ebd65becc2e6e05b0",
+    "sha256": "406c539c4129a627e9a95d8f728cf5f93fe5133ecff5e48fe813d6e16411d6a2",
     "size": [
-      2,
+      1,
       1,
       1
     ]
@@ -285,13 +1734,38 @@
       0
     ],
     "content": -1,
-    "key": "1d4c497e8c8257505ec7a4c7173522060b525e5b0443aeee11fe4f1b16d53784",
+    "height_px": 16,
+    "key": "621fae02ca442e6b4b913a0220d180ffe6830a01ad46702fff298b48b51b6299",
     "layer": "wall",
     "lift": 8,
     "light": 0,
     "name": "Bevelled brass mirror",
     "origin": "studio",
-    "sha256": "1d4c497e8c8257505ec7a4c7173522060b525e5b0443aeee11fe4f1b16d53784",
+    "sha256": "621fae02ca442e6b4b913a0220d180ffe6830a01ad46702fff298b48b51b6299",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "mug_rail": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "a099893c2bd120b452d5bb6575f828508e6f6ecc1d2d8cee98df551b659918bb",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Mugs under a jar shelf",
+    "origin": "studio",
+    "sha256": "a099893c2bd120b452d5bb6575f828508e6f6ecc1d2d8cee98df551b659918bb",
     "size": [
       2,
       1,
@@ -308,13 +1782,38 @@
       0
     ],
     "content": -1,
-    "key": "30d6d2a71f8a88cf49c3dd902999052c0556e6620a9e930489f9bf011279a4be",
+    "height_px": 28,
+    "key": "2878649a9f60dca4c60409322d3d6021d7aafc023c7d89d021f0405bf57159e2",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Maple bedside cabinet",
     "origin": "studio",
-    "sha256": "30d6d2a71f8a88cf49c3dd902999052c0556e6620a9e930489f9bf011279a4be",
+    "sha256": "2878649a9f60dca4c60409322d3d6021d7aafc023c7d89d021f0405bf57159e2",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "oak_door": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 32,
+    "key": "99bb0b41b5149d10f9a7c966b6e0490d97a2f254e4ffccef28c0e4925e859fa3",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Parked oak barn door",
+    "origin": "studio",
+    "sha256": "99bb0b41b5149d10f9a7c966b6e0490d97a2f254e4ffccef28c0e4925e859fa3",
     "size": [
       1,
       2,
@@ -331,18 +1830,93 @@
       0
     ],
     "content": -1,
-    "key": "ca0db66183b7a2c4dc735719e4efc238c3f44c8bd4ed933a90219b259436e945",
+    "height_px": 16,
+    "key": "146f6fcaeda8db41ce929b88206f123f0d20224b5f09c325be4c859a9e583e82",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Iron range",
     "origin": "studio",
-    "sha256": "ca0db66183b7a2c4dc735719e4efc238c3f44c8bd4ed933a90219b259436e945",
+    "sha256": "146f6fcaeda8db41ce929b88206f123f0d20224b5f09c325be4c859a9e583e82",
     "size": [
       1,
       1,
       1
     ]
+  },
+  "patch_ball": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 7,
+    "key": "b6681ba057a296ad1c23f8a7b44b956c82d8ab287d5da7aa2c4362338a47ecab",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Striped play ball in a wooden ring",
+    "origin": "studio",
+    "sha256": "b6681ba057a296ad1c23f8a7b44b956c82d8ab287d5da7aa2c4362338a47ecab",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 64
+  },
+  "pearl_vine": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "ea2d6e2b8e3e36904e1f85e6bba3728111a7a9ceaaa91795e7b935dd72d119ad",
+    "layer": "ceiling",
+    "lift": 8,
+    "light": 0,
+    "name": "Hanging string of pearls",
+    "origin": "studio",
+    "sha256": "ea2d6e2b8e3e36904e1f85e6bba3728111a7a9ceaaa91795e7b935dd72d119ad",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "pencil_cup": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 12,
+    "key": "91fe84d41bbc69cdbd7368640fec2503128eab3c56546157dddd3a744e3ca5fb",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Stationery cup and memo block",
+    "origin": "studio",
+    "sha256": "91fe84d41bbc69cdbd7368640fec2503128eab3c56546157dddd3a744e3ca5fb",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 70
   },
   "picture": {
     "bounds": [
@@ -354,15 +1928,40 @@
       0
     ],
     "content": -1,
-    "key": "0391ba6500949441e245269ccd489fa6ab1a445d1e8f6fb14c7e5be5abe76073",
+    "height_px": 16,
+    "key": "475cf3e3ee33a8e2a6fa1c3b0905037c78690deecf991ea509ea223ab570c886",
     "layer": "wall",
     "lift": 8,
     "light": 0,
     "name": "Evening hills in oak",
     "origin": "studio",
-    "sha256": "0391ba6500949441e245269ccd489fa6ab1a445d1e8f6fb14c7e5be5abe76073",
+    "sha256": "475cf3e3ee33a8e2a6fa1c3b0905037c78690deecf991ea509ea223ab570c886",
     "size": [
       2,
+      1,
+      1
+    ]
+  },
+  "pin_board": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "9d30507007810d5f372f3492f97bdd99b0ba16405fb86ff02587ff65f18c5412",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Notice board",
+    "origin": "studio",
+    "sha256": "9d30507007810d5f372f3492f97bdd99b0ba16405fb86ff02587ff65f18c5412",
+    "size": [
+      1,
       1,
       1
     ]
@@ -377,13 +1976,183 @@
       0
     ],
     "content": -1,
-    "key": "89cd76de41c8fe2576d2d3eaea9043d54af0c5fa1d64aac19d45157cf90217fa",
+    "height_px": 24,
+    "key": "e42061bcd01a1f10886708e81be33c604cdb9c76937c235a3fb3897765cc4028",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Potted camellia",
     "origin": "studio",
-    "sha256": "89cd76de41c8fe2576d2d3eaea9043d54af0c5fa1d64aac19d45157cf90217fa",
+    "sha256": "e42061bcd01a1f10886708e81be33c604cdb9c76937c235a3fb3897765cc4028",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "play_shelf": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 12,
+    "key": "2ea09efc93a4b56f471925298eb9aa231f1628a598f76b98ac7234a9b6f7daf2",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Toy ledge with a ball and wooden blocks",
+    "origin": "studio",
+    "sha256": "2ea09efc93a4b56f471925298eb9aa231f1628a598f76b98ac7234a9b6f7daf2",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "postcard_line": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 14,
+    "key": "91417bd16a25d998d9b83ab8587eb99d38f8ff112088d759a07bf2d710f73246",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Twine, keepsakes and pinned photographs",
+    "origin": "studio",
+    "sha256": "91417bd16a25d998d9b83ab8587eb99d38f8ff112088d759a07bf2d710f73246",
+    "size": [
+      2,
+      1,
+      1
+    ]
+  },
+  "quilt_bed": {
+    "bounds": [
+      0,
+      0,
+      0,
+      2,
+      0,
+      3
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "637bb71ccfe2242a121ef9a0a49e0caee8245eabcea68808f3e4c2012c3ef58c",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Honey gingham daybed",
+    "origin": "studio",
+    "sha256": "637bb71ccfe2242a121ef9a0a49e0caee8245eabcea68808f3e4c2012c3ef58c",
+    "size": [
+      3,
+      1,
+      4
+    ]
+  },
+  "rag_bear": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 13,
+    "key": "8ee90c7b53852d4d724bc241c50242c5fd8cc32c6bc2e319dcc4d3a26c38f5ac",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Cloth bear in a scarf",
+    "origin": "studio",
+    "sha256": "8ee90c7b53852d4d724bc241c50242c5fd8cc32c6bc2e319dcc4d3a26c38f5ac",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 58
+  },
+  "rain_shower": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      2,
+      0
+    ],
+    "content": -1,
+    "height_px": 42,
+    "key": "8e4e5e097994de9fff19da7248cf9e04e931b3920777cda7ea711e6f1072288d",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Graphite rain screen",
+    "origin": "studio",
+    "sha256": "8e4e5e097994de9fff19da7248cf9e04e931b3920777cda7ea711e6f1072288d",
+    "size": [
+      2,
+      3,
+      1
+    ]
+  },
+  "reading_tower": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      2,
+      0
+    ],
+    "content": -1,
+    "height_px": 46,
+    "key": "bdcf4d0da8182ae2363bd7d08d8b30bd688b9f7763128b909fe5cda453072663",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Books, letters and a picture niche",
+    "origin": "studio",
+    "sha256": "bdcf4d0da8182ae2363bd7d08d8b30bd688b9f7763128b909fe5cda453072663",
+    "size": [
+      1,
+      3,
+      1
+    ]
+  },
+  "record_rack": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 26,
+    "key": "b7425772df708b403d7af1634ffb529e42615db3b557048b8fd5764408bfe41e",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Stepped magazine and record stand",
+    "origin": "studio",
+    "sha256": "b7425772df708b403d7af1634ffb529e42615db3b557048b8fd5764408bfe41e",
     "size": [
       1,
       2,
@@ -400,13 +2169,87 @@
       0
     ],
     "content": -1,
-    "key": "9e3cba13600c5a7e7f6d74afee8a4eda46a2e60bf076ef197968b803846a2f1e",
+    "height_px": 24,
+    "key": "33d17c2bb7e443cb319cf66eaed3e03b5e1e20c2759350fb13714cd1907c1d92",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Reed dining chair",
     "origin": "studio",
-    "sha256": "9e3cba13600c5a7e7f6d74afee8a4eda46a2e60bf076ef197968b803846a2f1e",
+    "sha256": "33d17c2bb7e443cb319cf66eaed3e03b5e1e20c2759350fb13714cd1907c1d92",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "rice_setting": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 6,
+    "key": "7c53c61f2309b706d2ddbd8a8404814b042f8857a18614195c5be3c7327b4222",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Glazed rice bowl with chopsticks",
+    "origin": "studio",
+    "sha256": "7c53c61f2309b706d2ddbd8a8404814b042f8857a18614195c5be3c7327b4222",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 130
+  },
+  "robe_hooks": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "bac3eb6a1d9196c65fd9bcb91071d19288a1a0ca912dd2291d01bf45613341ab",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Hanging robes",
+    "origin": "studio",
+    "sha256": "bac3eb6a1d9196c65fd9bcb91071d19288a1a0ca912dd2291d01bf45613341ab",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "rubber_tree": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 31,
+    "key": "913d4ba84361ae46e0df22eaf6d9d55d2fce26af34134b0b50be8407d14c509d",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Branched rubber tree in a ribbed pot",
+    "origin": "studio",
+    "sha256": "913d4ba84361ae46e0df22eaf6d9d55d2fce26af34134b0b50be8407d14c509d",
     "size": [
       1,
       2,
@@ -423,16 +2266,89 @@
       0
     ],
     "content": -1,
-    "key": "81e07a15bb2e011871316423899f9cce34caf46716544e83b70300c6e733bf8f",
+    "height_px": 1,
+    "key": "b80c5f0c7498371d07b1d6bd0b179c5d3a65d112f4477e6b4239ce96ed7291a1",
     "layer": "rug",
     "lift": 8,
     "light": 0,
-    "name": "Saffron runner",
+    "name": "Woven bedside runner",
     "origin": "studio",
-    "sha256": "81e07a15bb2e011871316423899f9cce34caf46716544e83b70300c6e733bf8f",
+    "sha256": "b80c5f0c7498371d07b1d6bd0b179c5d3a65d112f4477e6b4239ce96ed7291a1",
     "size": [
       2,
       1,
+      1
+    ]
+  },
+  "sansevieria": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 24,
+    "key": "3ad5faa7d4256caa5239fd1929efb4ffb6e008a5fba08df4cb3b604eaa1cbde7",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Striped snake plant",
+    "origin": "studio",
+    "sha256": "3ad5faa7d4256caa5239fd1929efb4ffb6e008a5fba08df4cb3b604eaa1cbde7",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "service_mat": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 1,
+    "key": "90482874f82bc5b1e44aa7736b0e905a6bb3ce38294ee1e7010a1ec2ea401601",
+    "layer": "rug",
+    "lift": 8,
+    "light": 0,
+    "name": "Service position",
+    "origin": "studio",
+    "sha256": "90482874f82bc5b1e44aa7736b0e905a6bb3ce38294ee1e7010a1ec2ea401601",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "serving_cart": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 22,
+    "key": "c45abed946c10c566dc18aeeb957a9a99c741fa7e64dabccb08ec8ba7a6bf1ce",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Tea trolley with stacked cups",
+    "origin": "studio",
+    "sha256": "c45abed946c10c566dc18aeeb957a9a99c741fa7e64dabccb08ec8ba7a6bf1ce",
+    "size": [
+      1,
+      2,
       1
     ]
   },
@@ -446,18 +2362,44 @@
       1
     ],
     "content": -1,
-    "key": "fccdeb51ffc0f3e3b1e4d3b205798886fac2eb508b5fbb1b888e401421f4921d",
+    "height_px": 23,
+    "key": "cecc7c0aa58a7c291ab0f2e4bf8edbc0519b41a8c2e339e7e3b571ad7fcef8bb",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Hemlock settle",
     "origin": "studio",
-    "sha256": "fccdeb51ffc0f3e3b1e4d3b205798886fac2eb508b5fbb1b888e401421f4921d",
+    "sha256": "cecc7c0aa58a7c291ab0f2e4bf8edbc0519b41a8c2e339e7e3b571ad7fcef8bb",
     "size": [
       4,
       2,
       2
     ]
+  },
+  "sewing_kit": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 10,
+    "key": "17893149db607c0ac0996d5fccfd9ba6702a265ca2b56dbaab9fac06ab0442b4",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Spools and scissors in a sewing basket",
+    "origin": "studio",
+    "sha256": "17893149db607c0ac0996d5fccfd9ba6702a265ca2b56dbaab9fac06ab0442b4",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 88
   },
   "shelf": {
     "bounds": [
@@ -469,13 +2411,14 @@
       0
     ],
     "content": -1,
-    "key": "58ebcefdc3a5c3ee6f37f89eb42fb10b3834d2adcdaaef02d311afa4a3a5e59a",
+    "height_px": 15,
+    "key": "08bd4c6c3bc9947f0d6c3be9dc5fe59562fe293804ad30269a9395f0a24da906",
     "layer": "wall",
     "lift": 8,
     "light": 0,
     "name": "Hanging herb ledge",
     "origin": "studio",
-    "sha256": "58ebcefdc3a5c3ee6f37f89eb42fb10b3834d2adcdaaef02d311afa4a3a5e59a",
+    "sha256": "08bd4c6c3bc9947f0d6c3be9dc5fe59562fe293804ad30269a9395f0a24da906",
     "size": [
       2,
       1,
@@ -492,13 +2435,14 @@
       1
     ],
     "content": -1,
-    "key": "387292a9eede376bad781f90a0d56f24acf372c20fe0ea2a5effc812886b892f",
+    "height_px": 44,
+    "key": "d616ddf01e63646fdd26d22cabc78c1739dcd1f9e7f11bf9b0c3959888e3f863",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Rain shower with cedar slats",
     "origin": "studio",
-    "sha256": "387292a9eede376bad781f90a0d56f24acf372c20fe0ea2a5effc812886b892f",
+    "sha256": "d616ddf01e63646fdd26d22cabc78c1739dcd1f9e7f11bf9b0c3959888e3f863",
     "size": [
       2,
       3,
@@ -515,13 +2459,14 @@
       0
     ],
     "content": -1,
-    "key": "b308e6c3699bb241a5cb54281dbf64799ad1b680d4baaccf6854b645783a28af",
+    "height_px": 16,
+    "key": "e6053f7a41dfc47fbcd5faf952a948ee554664ac8c2c8832c0c82f1c393d7a04",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Linen sideboard",
     "origin": "studio",
-    "sha256": "b308e6c3699bb241a5cb54281dbf64799ad1b680d4baaccf6854b645783a28af",
+    "sha256": "e6053f7a41dfc47fbcd5faf952a948ee554664ac8c2c8832c0c82f1c393d7a04",
     "size": [
       2,
       1,
@@ -538,18 +2483,44 @@
       0
     ],
     "content": -1,
-    "key": "3176d4cdff5f0671a8a5e98da66a995cb8c8fe8d77302c5695c3114b7a32a022",
+    "height_px": 16,
+    "key": "2e0ec08aa43c3cfff515131c1d9bfc377ae8298a6b9bdee6540663d626ebdbf0",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Enamel washstand",
     "origin": "studio",
-    "sha256": "3176d4cdff5f0671a8a5e98da66a995cb8c8fe8d77302c5695c3114b7a32a022",
+    "sha256": "2e0ec08aa43c3cfff515131c1d9bfc377ae8298a6b9bdee6540663d626ebdbf0",
     "size": [
       1,
       1,
       1
     ]
+  },
+  "soap_set": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 9,
+    "key": "0868a18e1facc3afd7936bd77f7e1b4c4eba46da973bd644c69be5edf2a74c4c",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Pump and porcelain dish",
+    "origin": "studio",
+    "sha256": "0868a18e1facc3afd7936bd77f7e1b4c4eba46da973bd644c69be5edf2a74c4c",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 36
   },
   "sofa": {
     "bounds": [
@@ -561,18 +2532,93 @@
       1
     ],
     "content": -1,
-    "key": "5f496202a5e89775b28c41a0360097bb410d6e3471fdfa78ceec824733a3a7de",
+    "height_px": 23,
+    "key": "bbda32eb6a85189b893915a5c04635974de8a87ea2804bb6c19c580316707e64",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Copper linen sofa",
     "origin": "studio",
-    "sha256": "5f496202a5e89775b28c41a0360097bb410d6e3471fdfa78ceec824733a3a7de",
+    "sha256": "bbda32eb6a85189b893915a5c04635974de8a87ea2804bb6c19c580316707e64",
     "size": [
       3,
       2,
       2
     ]
+  },
+  "spice_jars": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 11,
+    "key": "8a1c9672f997f9f299d185dd92556af2aeae55d874466ec53b4fcffa65b1c635",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Apothecary jars",
+    "origin": "studio",
+    "sha256": "8a1c9672f997f9f299d185dd92556af2aeae55d874466ec53b4fcffa65b1c635",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 112
+  },
+  "spice_wall": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "2f77a0b75640a887500d7ffe5dcec856ca339e8bb742f0b93709ef0f7eefc786",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Herb rack",
+    "origin": "studio",
+    "sha256": "2f77a0b75640a887500d7ffe5dcec856ca339e8bb742f0b93709ef0f7eefc786",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "supper_plate": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 3,
+    "key": "b16049368477f807f19aa81f12d914d66da3226d5fa4182e07d2cf0fd8c0e7c0",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Porcelain plate with greens and cutlery",
+    "origin": "studio",
+    "sha256": "b16049368477f807f19aa81f12d914d66da3226d5fa4182e07d2cf0fd8c0e7c0",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 130
   },
   "table": {
     "bounds": [
@@ -584,15 +2630,213 @@
       0
     ],
     "content": -1,
-    "key": "cdb3b5774c3976bef1ae5f61adefd4ef02ff5b3cc17d4927938d82a964c5fa4e",
+    "height_px": 16,
+    "key": "800af575f7bade5562df8b7ea2ef7d9c878fe2a7853799861e8a8a570f4a386f",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Trestle writing table",
     "origin": "studio",
-    "sha256": "cdb3b5774c3976bef1ae5f61adefd4ef02ff5b3cc17d4927938d82a964c5fa4e",
+    "sha256": "800af575f7bade5562df8b7ea2ef7d9c878fe2a7853799861e8a8a570f4a386f",
     "size": [
       2,
+      1,
+      1
+    ]
+  },
+  "table_bonsai": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 12,
+    "key": "17bf5d5fd80327b6d500e2208e398f2b41baf4df0182fa7d465fdab106952ba3",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Asymmetric miniature pine",
+    "origin": "studio",
+    "sha256": "17bf5d5fd80327b6d500e2208e398f2b41baf4df0182fa7d465fdab106952ba3",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 72
+  },
+  "table_radio": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 13,
+    "key": "bd786b803d48edff4efe801111f98d67ed10fb85b888a63262fbbf6a363745ba",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Bakelite radio with tuning dial",
+    "origin": "studio",
+    "sha256": "bd786b803d48edff4efe801111f98d67ed10fb85b888a63262fbbf6a363745ba",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 84
+  },
+  "tea_duo": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 10,
+    "key": "4fc94deb17a250b1957df2ea761ba1577234b21c934757af2f3e1f5f538551a3",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Footed cake stand and striped tea cup",
+    "origin": "studio",
+    "sha256": "4fc94deb17a250b1957df2ea761ba1577234b21c934757af2f3e1f5f538551a3",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 111
+  },
+  "tea_towels": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "69ffa03c80d36abc202acfc32d41a4f15717bec9f3ddc14e728e512047a54166",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Tea towels and pan",
+    "origin": "studio",
+    "sha256": "69ffa03c80d36abc202acfc32d41a4f15717bec9f3ddc14e728e512047a54166",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "terrarium": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 11,
+    "key": "1927c3f7ab79db62a17da8b8ffcf145e1b3b4a7df7fc1b27179b0698eb469d94",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Moss garden",
+    "origin": "studio",
+    "sha256": "1927c3f7ab79db62a17da8b8ffcf145e1b3b4a7df7fc1b27179b0698eb469d94",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 80
+  },
+  "tiered_fern": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 22,
+    "key": "b533bba03694fe885efcdfca26a47e5d29ba3a4afcbe5ddc77f9c69251d5346a",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Fern on a two-tier wood stand",
+    "origin": "studio",
+    "sha256": "b533bba03694fe885efcdfca26a47e5d29ba3a4afcbe5ddc77f9c69251d5346a",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "toast_setting": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 5,
+    "key": "923b3a00e91a8da821516b157b077970419bf3a229542ff78e998eb0f92e3f89",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Check napkin, toast and berry jam",
+    "origin": "studio",
+    "sha256": "923b3a00e91a8da821516b157b077970419bf3a229542ff78e998eb0f92e3f89",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 130
+  },
+  "towel_shelf": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 13,
+    "key": "3e2dfda8bf7fe2d284e7220d9c77158e47f0d58e77b942d5a21ace3a7f867402",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Bath linen shelf",
+    "origin": "studio",
+    "sha256": "3e2dfda8bf7fe2d284e7220d9c77158e47f0d58e77b942d5a21ace3a7f867402",
+    "size": [
+      1,
       1,
       1
     ]
@@ -607,13 +2851,14 @@
       0
     ],
     "content": -1,
-    "key": "2e77927f90e5c1f99a0ced810a284017291cc48445ed18dbf65069f1f1b2e1db",
+    "height_px": 14,
+    "key": "ea07299b6d665669ff7caa077e89f5d8d2d441df4e9b3fa8839797c2264fdc79",
     "layer": "wall",
     "lift": 8,
     "light": 0,
     "name": "Hanging linens",
     "origin": "studio",
-    "sha256": "2e77927f90e5c1f99a0ced810a284017291cc48445ed18dbf65069f1f1b2e1db",
+    "sha256": "ea07299b6d665669ff7caa077e89f5d8d2d441df4e9b3fa8839797c2264fdc79",
     "size": [
       2,
       1,
@@ -630,18 +2875,44 @@
       0
     ],
     "content": -1,
-    "key": "02a77f3ef17f2228d204dbffe3e1390d0cb624230d44ad613638a2fd53cf0dc4",
+    "height_px": 43,
+    "key": "2057f89958f4e23828be593fddf48bf69470e381464ef439a24bb6f0063852dd",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Fluted linen tower",
     "origin": "studio",
-    "sha256": "02a77f3ef17f2228d204dbffe3e1390d0cb624230d44ad613638a2fd53cf0dc4",
+    "sha256": "2057f89958f4e23828be593fddf48bf69470e381464ef439a24bb6f0063852dd",
     "size": [
       1,
       3,
       1
     ]
+  },
+  "toy_train": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 7,
+    "key": "e6d12facfbd41430b42730cf874db706bf5614334cf36cedb463e072ad49c44e",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Steam engine and toy wagon",
+    "origin": "studio",
+    "sha256": "e6d12facfbd41430b42730cf874db706bf5614334cf36cedb463e072ad49c44e",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 75
   },
   "tray": {
     "bounds": [
@@ -653,18 +2924,45 @@
       0
     ],
     "content": -1,
-    "key": "a2cf93ad424a7960634c73f3f1a66fa4b28cd6eb84f58f8e8d2df5ffddd598db",
+    "height_px": 6,
+    "key": "23639822fe63a050d35ddee4f2e6bfb72f5ea085c2b5d6c48b4f4451176f53a8",
     "layer": "tabletop",
     "lift": 8,
     "light": 0,
     "name": "Breakfast tray",
     "origin": "studio",
-    "sha256": "a2cf93ad424a7960634c73f3f1a66fa4b28cd6eb84f58f8e8d2df5ffddd598db",
+    "sha256": "23639822fe63a050d35ddee4f2e6bfb72f5ea085c2b5d6c48b4f4451176f53a8",
     "size": [
       1,
       1,
       1
-    ]
+    ],
+    "surface_px2": 168
+  },
+  "turntable": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 11,
+    "key": "2540d76dd4ca25ad328b1a1604cdebd687917834517ba804111c8453b64231ac",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Turntable and record sleeve",
+    "origin": "studio",
+    "sha256": "2540d76dd4ca25ad328b1a1604cdebd687917834517ba804111c8453b64231ac",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 120
   },
   "tv": {
     "bounds": [
@@ -676,18 +2974,68 @@
       0
     ],
     "content": -1,
-    "key": "b2c76f5e1169d568ef91bd82134cd5bdf5481e92e84ef1793b2f838fb04f94ec",
+    "height_px": 43,
+    "key": "b48b1a77908120d3469ccdc50781d254aa1a6a77a2aa91fc330c522342940fa8",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Walnut media console",
     "origin": "studio",
-    "sha256": "b2c76f5e1169d568ef91bd82134cd5bdf5481e92e84ef1793b2f838fb04f94ec",
+    "sha256": "b48b1a77908120d3469ccdc50781d254aa1a6a77a2aa91fc330c522342940fa8",
     "size": [
       3,
       3,
       1
     ]
+  },
+  "upright_piano": {
+    "bounds": [
+      0,
+      0,
+      0,
+      2,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 32,
+    "key": "6c557ef8a430e12053ef7340775aaa1f3e90981b3654b75f1e15757408b58a23",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Walnut upright piano",
+    "origin": "studio",
+    "sha256": "6c557ef8a430e12053ef7340775aaa1f3e90981b3654b75f1e15757408b58a23",
+    "size": [
+      3,
+      2,
+      1
+    ]
+  },
+  "utensil_pot": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 14,
+    "key": "b8272d391dfbfd7f118a14910cf922d6c1fb89e43c4b55000c766a773c34d297",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Spoon crock, spatula and oil cruet",
+    "origin": "studio",
+    "sha256": "b8272d391dfbfd7f118a14910cf922d6c1fb89e43c4b55000c766a773c34d297",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 70
   },
   "vine": {
     "bounds": [
@@ -699,13 +3047,62 @@
       0
     ],
     "content": -1,
-    "key": "aea389c752f5efd5d06d948739d9d16e5795088ffc52a45198ce310cf77442cd",
+    "height_px": 16,
+    "key": "6db6032f0312e8bd20bb32e208df40289f75c726875b11b1ba4579fd55c91430",
     "layer": "ceiling",
     "lift": 8,
     "light": 0,
     "name": "Suspended trailing ivy",
     "origin": "studio",
-    "sha256": "aea389c752f5efd5d06d948739d9d16e5795088ffc52a45198ce310cf77442cd",
+    "sha256": "6db6032f0312e8bd20bb32e208df40289f75c726875b11b1ba4579fd55c91430",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "voile_curtain": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 32,
+    "key": "1abacbf158d6fca4b560a1a93c0f5e8a39d33e0f5d23f3d01cf979dc3cf7d0c6",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Pearl drape",
+    "origin": "studio",
+    "sha256": "1abacbf158d6fca4b560a1a93c0f5e8a39d33e0f5d23f3d01cf979dc3cf7d0c6",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "wall_lute": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "053c50dde60292af9c5f6a938013ec4fca32efc1775dde2e3e4aca956b39a226",
+    "layer": "wall",
+    "lift": 8,
+    "light": 0,
+    "name": "Peg-mounted lute",
+    "origin": "studio",
+    "sha256": "053c50dde60292af9c5f6a938013ec4fca32efc1775dde2e3e4aca956b39a226",
     "size": [
       1,
       1,
@@ -722,18 +3119,68 @@
       0
     ],
     "content": -1,
-    "key": "63dc1cb8bbd80f9443fb4fc1c742690beef8747be0069e26f383ea8dfaa13554",
+    "height_px": 32,
+    "key": "5cfeea93277dbf6a93dbb1ab4a2cf6091a831c9467c32057eb228013875987c4",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Brass-handled wardrobe",
     "origin": "studio",
-    "sha256": "63dc1cb8bbd80f9443fb4fc1c742690beef8747be0069e26f383ea8dfaa13554",
+    "sha256": "5cfeea93277dbf6a93dbb1ab4a2cf6091a831c9467c32057eb228013875987c4",
     "size": [
       2,
       2,
       1
     ]
+  },
+  "wash_unit": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "d5214e1e25077d14fa5a0057e15bd9ca1c1c372d8fc23f1109196d7b09928ccc",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Front-loading laundry unit",
+    "origin": "studio",
+    "sha256": "d5214e1e25077d14fa5a0057e15bd9ca1c1c372d8fc23f1109196d7b09928ccc",
+    "size": [
+      1,
+      1,
+      1
+    ]
+  },
+  "water_set": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 11,
+    "key": "599dfd71aa36290e8b7838c0fdfd4f2c83e3c3ca9d47342b20a01dcb2d951762",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Carafe and cups",
+    "origin": "studio",
+    "sha256": "599dfd71aa36290e8b7838c0fdfd4f2c83e3c3ca9d47342b20a01dcb2d951762",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 112
   },
   "wc": {
     "bounds": [
@@ -745,16 +3192,41 @@
       0
     ],
     "content": -1,
-    "key": "a8bcb91549d41984f8a1c3738ef2a46330adfb040badd9668c4389ecb8e17253",
+    "height_px": 19,
+    "key": "6c6c00993490525edae6c503bfa60f4db6e17e2f7180e8f2bccb3a99d103b370",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Porcelain suite",
     "origin": "studio",
-    "sha256": "a8bcb91549d41984f8a1c3738ef2a46330adfb040badd9668c4389ecb8e17253",
+    "sha256": "6c6c00993490525edae6c503bfa60f4db6e17e2f7180e8f2bccb3a99d103b370",
     "size": [
       1,
       2,
+      1
+    ]
+  },
+  "welcome": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 1,
+    "key": "38a3aeb1eff3782d80ed4a460ba393f75ad077e48061067fa2ffac42461a7faf",
+    "layer": "rug",
+    "lift": 8,
+    "light": 0,
+    "name": "Threshold weave",
+    "origin": "studio",
+    "sha256": "38a3aeb1eff3782d80ed4a460ba393f75ad077e48061067fa2ffac42461a7faf",
+    "size": [
+      1,
+      1,
       1
     ]
   },
@@ -768,18 +3240,44 @@
       0
     ],
     "content": -1,
-    "key": "dc0695e2d942250dbec5b4ef61e3802c8a04b85c9289bd8ec5dd4e2f13f80381",
+    "height_px": 22,
+    "key": "cdd1eaa2de9d8144cb2febd768fdc40b3fbfc9d961567926a505fef89a39da2f",
     "layer": "floor",
     "lift": 8,
     "light": 0,
     "name": "Celadon backrest",
     "origin": "studio",
-    "sha256": "dc0695e2d942250dbec5b4ef61e3802c8a04b85c9289bd8ec5dd4e2f13f80381",
+    "sha256": "cdd1eaa2de9d8144cb2febd768fdc40b3fbfc9d961567926a505fef89a39da2f",
     "size": [
       1,
       2,
       1
     ]
+  },
+  "wood_blocks": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 9,
+    "key": "e9ba3f07cbb55ede6c17707e1b4069a08ed03fc8af96a4cf87372e5ff3340b2f",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Tower of six painted blocks",
+    "origin": "studio",
+    "sha256": "e9ba3f07cbb55ede6c17707e1b4069a08ed03fc8af96a4cf87372e5ff3340b2f",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 68
   },
   "writing": {
     "bounds": [
@@ -791,17 +3289,19 @@
       0
     ],
     "content": -1,
-    "key": "7c4c20a48c8ed491473538396da95f806e2cc62eaeb5e49f3781e8d10da8c158",
+    "height_px": 11,
+    "key": "8643f75a1d737bf94d4e398e38c7f857e3f67adbbd649f9c9243e6388de506eb",
     "layer": "tabletop",
     "lift": 8,
     "light": 0,
     "name": "Notebook and pencils",
     "origin": "studio",
-    "sha256": "7c4c20a48c8ed491473538396da95f806e2cc62eaeb5e49f3781e8d10da8c158",
+    "sha256": "8643f75a1d737bf94d4e398e38c7f857e3f67adbbd649f9c9243e6388de506eb",
     "size": [
       1,
       1,
       1
-    ]
+    ],
+    "surface_px2": 154
   }
 }

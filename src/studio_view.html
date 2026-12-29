@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAIdesign · 模型工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#efeee8;color:#263b36;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+header,.row,.tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap}header{padding:12px 20px;background:#163f39;color:#fff}header b{font-size:19px;letter-spacing:.5px}header small{margin-right:auto;color:#d7e0cf}.pill{background:#f2d599;color:#47391a;border-radius:5px;padding:2px 9px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 346px;height:calc(100vh - 60px)}section{position:relative;min-height:400px;overflow:hidden}canvas{height:100%;width:100%;touch-action:none;cursor:grab;display:block}canvas:active{cursor:grabbing}
+aside{background:#fffef9;padding:18px 20px;overflow:auto;border-left:1px solid #d8dcd3}button,select,input,textarea{font:inherit;color:inherit;padding:6px 9px;border:1px solid #d2d8cd;background:#fffef9;border-radius:7px;min-width:0}button{cursor:pointer}button:hover{background:#e0ebe1}button:disabled{opacity:.45}input,select,textarea{width:100%}input[type=color]{height:36px;padding:3px;width:50px}input[type=checkbox]{width:auto}textarea{resize:vertical}label{display:block;margin:5px 0;color:#50665d;font-size:13px}
+.row>*{flex:1;min-width:0}h2{font-size:16px;margin:15px 0 5px}h3{font-size:12px;letter-spacing:.5px;margin:16px 0 5px;border-top:1px solid #ddd;padding-top:13px}p{margin:5px 0;overflow-wrap:anywhere}small,#stats,#hint{color:#65766d}#status{background:#f5eedf;border-left:3px solid #b9864a;padding:9px 11px;font-size:13px}#status.ok{background:#e8f2e9;border-color:#517765}.tools{position:absolute;top:16px;left:18px;right:18px}.tools select{width:auto;max-width:210px}#caption{position:absolute;bottom:16px;left:18px;right:18px;font-size:13px;color:#314c41;background:#fffef9e6;border-radius:8px;padding:8px 12px;pointer-events:none}#error{color:#a13927;white-space:pre-line}summary{cursor:pointer}pre{white-space:pre-wrap;word-break:break-all}
+@media(max-width:790px){main{display:block;height:auto}section{height:57vh}aside{overflow:visible}}
+</style></head>
+<body><header><b>MAIdesign</b><small>家具工作台</small><span class="pill">仅供设计 · 不写入游戏</span><button id="export">保存场景 JSON</button><button id="geometry">导出 Dot 几何</button><button id="fixed">导出实装请求</button></header>
+<main><section><canvas id="view" aria-label="原生家具几何预览"></canvas>
+<div class="tools"><select id="scope" aria-label="显示范围"><option value="item">单件</option><option value="room">所在房间</option><option value="all">全场景</option></select><button id="iso">斜视</button><button id="front">正面</button><button id="top">俯视</button><button id="reset">适应画面</button></div>
+<div id="caption">拖动旋转 · 滚轮缩放 · Shift 拖动平移　｜　静态部件按模型数据绘制，颜色近似，未加载游戏材质包</div></section>
+<aside><select id="item" aria-label="选择家具"></select><h2 id="title"></h2><p id="stats"></p><p id="status"></p><p id="error" role="alert"></p>
+<h3>布局 · 单位为方块</h3>
+<div class="row"><label>房间<input id="room" maxlength="160"></label><label>朝向 °<input id="yaw" type="number" step="15" min="-36000" max="36000"></label></div>
+<div class="row"><label>X<input id="x" type="number" step=".125"></label><label>Y 高度<input id="y" type="number" step=".125"></label><label>Z<input id="z" type="number" step=".125"></label></div>
+<div class="row"><button id="turn">顺转 90°</button><button id="copy">复制</button><button id="remove">移除</button></div>
+<h3>分类与用途</h3><p id="hint"></p>
+<label>角色<input id="role" maxlength="160"></label><label>适用场景<input id="purpose" maxlength="160"></label><label>判断依据<textarea id="rationale" rows="2" maxlength="160"></textarea></label>
+<h3>材质与依赖</h3><p id="deps"></p><div class="row"><select id="source" aria-label="材质"></select><input type="color" style="flex:none" id="color" aria-label="预览色"></div>
+<small>同一材质共用预览色。保存时保留来源与版本。预览色和手动分类不会用于实装。</small>
+<details><summary>查看模型信息</summary><pre id="meta"></pre></details>
+</aside></main>
+<script>
+"use strict";
+const by=id=>document.getElementById(id);
+const bundle=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob("__MAI_DATA__"),v=>v.charCodeAt(0))));
+const scene=bundle.scene, items=scene.items, model=i=>bundle.models[i.id];
+let index=0, az=.66, el=.41, zoom=1, pan=[0,0], center=[0,0,0], radius=1, vertices=0, drag=null;
+const canvas=by("view"),gl=canvas.getContext("webgl2",{antialias:true,alpha:false});
+let program,buffer;
+function init(){
+ if(!gl){by("error").textContent="此浏览器未启用 WebGL 2。场景与几何仍可导出。";return;}
+ const shader=(kind,s)=>{const a=gl.createShader(kind);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a};
+ program=gl.createProgram();
+ gl.attachShader(program,shader(gl.VERTEX_SHADER,"#version 300 es\n"+[
+ "in vec3 a; in vec3 c; out vec3 rgb; uniform vec4 turn; uniform vec2 scale; uniform vec2 shift; uniform float depth;",
+ "void main(){vec3 p=a; float u=p.x*turn.x-p.z*turn.y; float v=p.x*turn.y+p.z*turn.x;",
+ "gl_Position=vec4(vec2(u,p.y*turn.z+v*turn.w)*scale+shift,(v*turn.z-p.y*turn.w)*depth,1.); rgb=c; }"].join("\n")));
+ gl.attachShader(program,shader(gl.FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; in vec3 rgb; out vec4 ink; void main(){ink=vec4(rgb,1.);}"));
+ gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+ ["a","c"].forEach((name,i)=>{const n=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(n);gl.vertexAttribPointer(n,3,gl.FLOAT,false,24,i*12)});
+ gl.enable(gl.DEPTH_TEST);gl.clearColor(.933,.933,.906,1);
+}
+function draw(){
+ if(!gl||!program)return;
+ const w=canvas.width,h=canvas.height,m=Math.min(w,h)*zoom*.91/radius,u=s=>gl.getUniformLocation(program,s);
+ gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.uniform4f(u("turn"),Math.cos(az),Math.sin(az),Math.cos(el),Math.sin(el));
+ gl.uniform2f(u("scale"),m/w,m/h);gl.uniform2f(u("shift"),...pan);gl.uniform1f(u("depth"),.8/radius);
+ gl.drawArrays(gl.TRIANGLES,0,vertices);
+}
+function paint(s){
+ if(Object.hasOwn(scene.materials,s))return scene.materials[s];
+ for(const [hint,color] of [["dark_oak","604634"],["spruce","806044"],["oak","bf9661"],["birch","ddc18e"],["cherry","d99481"],["bamboo","bfad69"],["copper","b46b48"],["gold","dba644"],["iron","a5aaa8"],["glass","92bdc5"],["leaf","648357"],["leaves","6a9154"],["white","e9e3d0"],["black","353336"],["red","af4c3c"],["yellow","dab94a"],["blue","506b90"],["green","51805c"],["pink","d79098"],["quartz","f4e8d7"],["stone","888580"]])if(s.includes(hint))return "#"+color;
+ let h=7;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;
+ return "#"+[0,8,16].map(n=>(100+((h>>>n)%95)).toString(16)).join("");
+}
+function spin(p,a,b,theta,o){
+ let x=p[a]-o[a],y=p[b]-o[b],t=theta*Math.PI/180;
+ p[a]=o[a]+x*Math.cos(t)-y*Math.sin(t);p[b]=o[b]+x*Math.sin(t)+y*Math.cos(t);
+}
+const faces=[[0,2,3,1,.92],[4,5,7,6,.79],[0,4,6,2,.72],[1,3,7,5,.85],[0,1,5,4,.59],[2,6,7,3,1.08]];
+function rebuild(fit=true){
+ const chosen=items[index],scope=by("scope").value;
+ const visible=items.filter(v=>scope==="item"?v===chosen:scope==="all"||v.room===chosen.room);
+ const count=visible.reduce((n,v)=>n+model(v).boxes.length,0);
+ if(count>65536){by("error").textContent="部件过多，请切换单件或拆分场景。";return}
+ if(!gl||!program)return;
+ const low=[Infinity,Infinity,Infinity],high=low.map(n=>-n),data=new Float32Array(count*216);
+ let offset=0;
+ const ref=chosen.position;
+ for(const item of visible)for(const b of model(item).boxes){
+   const corners=[];
+   for(let mask=0;mask<8;mask++){
+     const p=b.from.map((n,i)=>(mask&(1<<i))?b.to[i]:n);
+     if(b.rotation){const k="xyz".indexOf(b.axis);if(k>=0&&k<3)spin(p,(k+1)%3,(k+2)%3,b.rotation,b.pivot)}
+     spin(p,0,2,item.yaw,[8,8,8]);
+     for(let i=0;i<3;i++){p[i]=p[i]/16+item.position[i]-ref[i];low[i]=Math.min(low[i],p[i]);high[i]=Math.max(high[i],p[i]);}
+     corners.push(p);
+   }
+   const hex=paint(b.material),rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
+   for(const [a,c,d,e,k] of faces)for(const n of [a,c,d,a,d,e]){
+     const p=corners[n];for(let i=0;i<3;i++)data[offset++]=p[i];
+     for(let i=0;i<3;i++)data[offset++]=rgb[i]*k;
+   }
+ }
+ center=low.map((x,i)=>(x+high[i])*.5);radius=Math.max(.04,Math.hypot(...high.map((x,i)=>x-low[i]))*.5);
+ for(let i=0;i<offset;i+=6)for(let j=0;j<3;j++)data[i+j]-=center[j];
+ vertices=offset/6;gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+ if(fit){zoom=1;pan=[0,0]}draw();
+}
+function list(){
+ by("item").replaceChildren(...items.map((a,n)=>new Option((n+1)+" · "+a.room+" / "+model(a).pin.title+" #"+a.id,n)));
+ by("item").value=index;
+}
+function select(n,fit=true){
+ index=n;list();const item=items[n],m=model(item),c=m.classification;
+ by("title").textContent=m.pin.title;
+ by("stats").textContent="#"+m.pin.id+" · v"+m.pin.version+" · "+m.boxes.length+" 个部件 · 范围 "+c.box_extent_blocks.map(v=>+v.toFixed(2)).join(" × ")+" 格";
+ by("status").className=m.game.eligible?"ok":"";
+ by("status").textContent=m.game.eligible?"游戏候选 · 仍需正式作业的场景与空间验收":"仅设计预览 · "+m.game.reason;
+ const kinds={seat:"带坐姿",floor_textile:"薄片",wall_detail:"贴壁",tabletop:"小型陈设",tall_floor:"高件",floor:"落地"};
+ by("hint").textContent="形态提示 · "+kinds[c.shape]+" / "+(c.suggested_role||"由 Dot 判断")+" · 姿态 "+c.pose_count;
+ by("deps").textContent="材质命名空间 · "+(m.mod_namespaces.join("、")||"无额外命名空间")+"　未声明 · "+(m.undeclared_namespaces.join("、")||"无")+"　近似部件 "+m.approximations+"　跳过 "+Object.values(m.skipped_parts).reduce((a,b)=>a+b,0);
+ by("meta").textContent=JSON.stringify({pin:m.pin,dependencies:m.dependencies,materials:m.materials,skipped:m.skipped_parts},null,2);
+ for(const k of ["role","room","purpose","rationale","yaw"])by(k).value=item[k];
+ ["x","y","z"].forEach((k,i)=>by(k).value=item.position[i]);
+ by("source").replaceChildren(...m.materials.map(s=>new Option(s,s)));
+ by("color").value=paint(by("source").value);
+ by("remove").disabled=items.length<=1;
+ by("copy").disabled=items.length>=256||items.reduce((n,i)=>n+model(i).boxes.length,0)+m.boxes.length>65536;
+ rebuild(fit);
+}
+by("item").onchange=e=>select(+e.target.value);
+by("scope").onchange=()=>rebuild();
+by("turn").onclick=()=>{items[index].yaw=(items[index].yaw+90)%360;select(index,false)};
+by("copy").onclick=()=>{const item=JSON.parse(JSON.stringify(items[index]));item.position[0]+=Math.ceil(model(item).classification.box_extent_blocks[0])+1;items.push(item);by("scope").value="room";select(items.length-1)};
+by("remove").onclick=()=>{if(items.length>1){items.splice(index,1);select(Math.min(index,items.length-1))}};
+for(const k of ["room","role","purpose","rationale"])by(k).onchange=e=>{
+ const v=e.target.value.trim().replace(/[\u0000-\u001f\u007f-\u009f]/g," ");
+ if(k!=="room"||v)items[index][k]=v;
+ e.target.value=items[index][k];list();if(k==="room")rebuild();
+};
+for(const [i,k] of ["x","y","z","yaw"].entries())by(k).onchange=e=>{
+ const v=e.target.valueAsNumber;if(Number.isFinite(v)&&Math.abs(v)<=(i===3?36000:30000000)){
+   if(i===3)items[index].yaw=v;else items[index].position[i]=v
+ }
+ select(index,false);
+};
+by("source").onchange=()=>by("color").value=paint(by("source").value);
+by("color").onchange=e=>{Object.defineProperty(scene.materials,by("source").value,{value:e.target.value,enumerable:true,configurable:true,writable:true});rebuild(false)};
+function download(name,v){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(v)],{type:"application/json"}));
+ const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)
+}
+by("export").onclick=()=>download("studio.scene.json",scene);
+by("fixed").onclick=()=>{
+ const invalid=items.filter(a=>!model(a).game.eligible||!a.position.every(Number.isInteger)||a.yaw%90!==0||a.room==="预览");
+ if(invalid.length||new Set(items.map(i=>i.id)).size>32||items.length>64){
+   by("error").textContent="实装请求要求游戏候选、真实房间 ID、整数坐标、90° 整数倍和至多 32 款 64 件。请先检查 "+invalid.map(v=>"#"+v.id).join("、");return
+ }
+ const fixed=items.map(({id,room,position,yaw,sha256})=>({id,room,position,yaw:((yaw%360)+360)%360,sha256}));
+ const content={mode:"ids",max_candidates:32,fixed};
+ if(new Blob([JSON.stringify(content)]).size>16384){by("error").textContent="请求超出配置大小限制，请减少物件。";return}
+ download("library.request.json",content);
+ by("error").textContent="只导出指定款与位置。请合并至作业 library.json 并重新 plan，实装仍需正式验收。";
+};
+by("geometry").onclick=()=>download("studio.geometry.json",{...bundle,models:Object.fromEntries(items.map(a=>[a.id,model(a)]))});
+for(const [k,x,y] of [["iso",.66,.41],["front",0,0],["top",0,Math.PI/2]])by(k).onclick=()=>{az=x;el=y;pan=[0,0];zoom=1;draw()};
+by("reset").onclick=()=>rebuild();
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
+canvas.onlostpointercapture=()=>drag=null;
+canvas.onpointermove=e=>{
+ if(!drag)return;
+ const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY];
+ if(e.shiftKey){pan[0]+=2*dx/canvas.clientWidth;pan[1]-=2*dy/canvas.clientHeight}
+ else{az+=dx*.01;el=Math.max(-1.57,Math.min(1.57,el+dy*.01))}
+ draw()
+};
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(24,Math.max(.12,zoom*Math.exp(-e.deltaY*.001)));draw()};
+try{init()}catch(e){by("error").textContent=e.message;program=null}
+new ResizeObserver(()=>{const d=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.max(1,Math.round(canvas.clientWidth*d));canvas.height=Math.max(1,Math.round(canvas.clientHeight*d));draw()}).observe(canvas);
+select(0);
+</script></body></html>
