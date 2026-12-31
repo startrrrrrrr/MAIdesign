@@ -111,7 +111,7 @@ impl Field {
                 let mut lookup = BTreeMap::new();
                 for &[x, _, z] in &r.cells {
                     let p = [x, y, z];
-                    if !g.soft.contains(&p)
+                    if !g.mask.soft(p)
                         && (g.mask.contains(&p) || !air(g.get(p)) && !g.get(p).contains("carpet"))
                     {
                         continue;
@@ -162,14 +162,7 @@ impl Field {
     }
 }
 
-pub fn through(g: &Grid, p: P) -> f64 {
-    if g.soft.contains(&p) {
-        return 1.;
-    }
-    if g.mask.contains(&p) {
-        return 0.;
-    }
-    let b = g.get(p);
+pub fn structural_transmission(b: &str) -> f64 {
     if air(b) || b.contains(":light[") || b.contains("carpet") {
         1.
     } else if b.contains("tinted_glass") {
@@ -184,34 +177,43 @@ pub fn through(g: &Grid, p: P) -> f64 {
         0.
     }
 }
-// Voxel DDA from the centre of one cell to the other. Ties advance all axes,
-// so opposite rays see the same cells. Transparent media attenuate once per voxel.
-pub fn transmission(g: &Grid, a: P, b: P) -> f64 {
-    let mut p = a;
-    let diff = delta(b, a);
-    let step = diff.map(i32::signum);
-    let dt = diff.map(|v| 1.0 / f64::from(v.abs()));
-    let mut next = dt.map(|v| v * 0.5);
-    let mut t = 1.;
-    while p != b {
-        let d = next[0].min(next[1]).min(next[2]);
-        for i in 0..3 {
-            if next[i] <= d + 1e-10 {
-                p[i] += step[i];
-                next[i] += dt[i]
-            }
-        }
-        if p == b {
-            break;
-        }
-        t *= through(g, p);
-        if t == 0. {
-            return 0.;
-        }
+// Both sky and lamp rays consult the owner of a crossed proxy. An
+// unindexed reservation or unrecognised solid remains fully occluding.
+pub fn crossing(
+    g: &Grid,
+    p: P,
+    from: crate::geometry::Vec3,
+    to: crate::geometry::Vec3,
+    proposal: Option<&crate::geometry::Scene>,
+) -> f64 {
+    if proposal.is_some_and(|m| m.blocked(p, from, to)) {
+        return 0.;
     }
-    t
+    if g.mask.contains(&p) {
+        if g.mask.blocked(p, from, to) { 0. } else { 1. }
+    } else {
+        structural_transmission(g.get(p))
+    }
 }
-fn intensity(g: &Grid, l: &Lamp, p: P, c: &Limits) -> f64 {
+fn trace(g: &Grid, a: P, b: P) -> (f64, Option<P>) {
+    let (from, to) = (crate::geometry::center(a), crate::geometry::center(b));
+    let mut t = 1.;
+    let mut hit = None;
+    crate::geometry::segment(a, b, |p| {
+        t *= crossing(g, p, from, to, None);
+        if t == 0. {
+            hit = Some(p);
+            false
+        } else {
+            true
+        }
+    });
+    (t, hit)
+}
+pub fn transmission(g: &Grid, a: P, b: P) -> f64 {
+    trace(g, a, b).0
+}
+fn potential(l: &Lamp, p: P, c: &Limits) -> f64 {
     let h = f64::from(l.p[1] - p[1]);
     if h <= 0. {
         return 0.;
@@ -220,7 +222,63 @@ fn intensity(g: &Grid, l: &Lamp, p: P, c: &Limits) -> f64 {
     if !l.existing && d2 - h * h > (h * c.beam_slope).powi(2) {
         return 0.;
     }
-    c.gain * f64::from(l.level) * h * transmission(g, l.p, p) / (d2 * d2.sqrt())
+    c.gain * f64::from(l.level) * h / (d2 * d2.sqrt())
+}
+fn intensity(g: &Grid, l: &Lamp, p: P, c: &Limits) -> f64 {
+    let v = potential(l, p, c);
+    if v == 0. {
+        0.
+    } else {
+        v * transmission(g, l.p, p)
+    }
+}
+
+fn diagnosis(
+    g: &Grid,
+    p: P,
+    fixed: &[Lamp],
+    lamps: &[Lamp],
+    chosen: &[usize],
+    c: &Limits,
+) -> Value {
+    let mut possible = 0.;
+    let mut in_beam = 0;
+    let mut obstacles = vec![];
+    let mut blocked = 0;
+    for (i, l) in lamps
+        .iter()
+        .enumerate()
+        .chain(fixed.iter().map(|l| (usize::MAX, l)))
+    {
+        let direct = potential(l, p, c);
+        if direct <= 0. {
+            continue;
+        }
+        in_beam += 1;
+        let (t, hit) = trace(g, l.p, p);
+        possible += direct * t;
+        if let Some(cell) = hit {
+            blocked += 1;
+            if obstacles.len() >= 12 {
+                continue;
+            }
+            let model = g.mask.owner(cell).and_then(|owner| {
+                owner
+                    .hit_cell(
+                        cell,
+                        crate::geometry::center(l.p),
+                        crate::geometry::center(p),
+                    )
+                    .map(|idx| owner.evidence(idx))
+            });
+            obstacles.push(
+                json!({"source":l.p,"selected":l.existing||chosen.contains(&i),"cell":cell,
+                   "block":g.get(cell),"model":model}),
+            );
+        }
+    }
+    json!({"at":p,"in_beam":in_beam,"blocked":blocked,"all_on_upper_bound":possible,
+       "cannot_reach_min_with_candidates":possible<c.min,"first_blockers":obstacles})
 }
 fn emission(s: &str, c: &Limits) -> i32 {
     let base = s.split('[').next().unwrap();
@@ -260,6 +318,33 @@ fn emission(s: &str, c: &Limits) -> i32 {
         _ => 0,
     }
 }
+pub(crate) fn on_pitch(x: i32, z: i32, b: crate::B, pitch: i32) -> bool {
+    let axis = |p: i32, lo: i32, hi: i32| {
+        let margin = ((hi - lo) % pitch) / 2;
+        (p - lo - margin).rem_euclid(pitch) == 0
+    };
+    axis(x, b[0], b[3]) && axis(z, b[2], b[5])
+}
+pub(crate) fn mount_buffer(points: impl IntoIterator<Item = P>) -> BTreeSet<P> {
+    points
+        .into_iter()
+        .flat_map(|[x, y, z]| [[x, y, z], [x, y - 1, z]])
+        .collect()
+}
+/// Use the pre-furnishing grid and exactly the solver's mount enumeration.
+/// Unlike beam preference, these exclusions survive any layout retry.
+pub fn reserved(s: &Shell, rooms: &[Room], c: &Limits) -> Res<BTreeSet<P>> {
+    c.check()?;
+    let (_, lamps) = candidates(s, &s.grid, rooms, c)?;
+    Ok(mount_buffer(
+        lamps.into_iter().map(|l| l.p).chain(
+            s.anchors
+                .iter()
+                .filter(|a| a.kind == "fixture_mount")
+                .map(|a| a.position),
+        ),
+    ))
+}
 fn candidates(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<(Vec<Lamp>, Vec<Lamp>)> {
     let mut fixed = vec![];
     for p in g.coords() {
@@ -292,20 +377,13 @@ fn candidates(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<(Vec<Lamp>
     for r in rooms {
         for z in &r.zones {
             for &[x, y, k] in &z.cells {
-                // Centre the grid on each room using integer half-block coordinates.
-                let pitch = c.mount_pitch;
-                let axis = |p: i32, lo: i32, hi: i32| {
-                    let margin = ((hi - lo) % pitch) / 2;
-                    (p - lo - margin).rem_euclid(pitch) == 0
-                };
-                if !axis(x, z.b[0], z.b[3]) || !axis(k, z.b[2], z.b[5]) {
+                if !on_pitch(x, k, z.b, c.mount_pitch) {
                     continue;
                 }
                 let p = [x, r.b[4], k];
                 if p[1] < y + 2
                     || !s.writable(p)
                     || !s.clearance(p)
-                    || crate::space::window(s, p).is_some()
                     || g.mask.contains(&p)
                     || !air(g.get(p))
                     || !solid(g.get([x, p[1] + 1, k]))
@@ -344,6 +422,61 @@ fn candidates(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<(Vec<Lamp>
 }
 
 // Build linked sets under 180-degree rotation at each level of the hierarchy.
+// A placement preference, never a substitute for the installed field.
+// Build once from the actual mounts and the very same reference heights,
+// beams and structural transmission as solve(). Bound the auxiliary index.
+#[derive(Default)]
+pub struct Beams {
+    segments: BTreeMap<P, Vec<(P, P)>>,
+}
+impl Beams {
+    pub fn map(s: &Shell, rooms: &[Room], limits: &Limits) -> Self {
+        if limits.budget == 0 {
+            return Self::default();
+        }
+        let Ok(field) = Field::new(&s.grid, rooms, limits) else {
+            return Self::default();
+        };
+        let Ok((fixed, lamps)) = candidates(s, &s.grid, rooms, limits) else {
+            return Self::default();
+        };
+        if field.points.len().saturating_mul(lamps.len() + fixed.len()) > 16_000_000 {
+            return Self::default();
+        }
+        let mut result = Self::default();
+        let mut n = 0;
+        for lamp in lamps.iter().chain(&fixed) {
+            for &p in &field.points {
+                if potential(lamp, p, limits) <= 0. || transmission(&s.grid, lamp.p, p) == 0. {
+                    continue;
+                }
+                crate::geometry::segment(lamp.p, p, |cell| {
+                    result.segments.entry(cell).or_default().push((lamp.p, p));
+                    n += 1;
+                    n < 500_000
+                });
+                if n >= 500_000 {
+                    return Self::default();
+                }
+            }
+        }
+        result
+    }
+    pub fn active(&self) -> bool {
+        !self.segments.is_empty()
+    }
+    pub fn intersects(&self, shape: &crate::geometry::Shape, cells: &crate::layout::Cells) -> bool {
+        cells.iter().any(|&p| {
+            self.segments.get(&p).is_some_and(|segs| {
+                segs.iter().any(|&(a, b)| {
+                    shape
+                        .hit_cell(p, crate::geometry::center(a), crate::geometry::center(b))
+                        .is_some()
+                })
+            })
+        })
+    }
+}
 fn orbits(lamps: &[Lamp], rooms: &[Room]) -> Vec<Vec<usize>> {
     let table: BTreeMap<_, _> = lamps.iter().enumerate().map(|(i, l)| (l.p, i)).collect();
     let mut seen = BTreeSet::new();
@@ -636,8 +769,12 @@ pub fn solve(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<Lighting> {
         }
         planes.push(json!({"area":plane.label,"y":plane.y,"samples":plane.indices.len(),"pairs":plane.pairs.len(),"min":lo,"max":hi,"mean":mean,"uniformity":uniform,"symmetry_max":sym,"adjacent_max":step}));
     }
+    let mut blocked_samples = vec![];
     let mut samples = vec![];
     for (p, &v) in f.points.iter().zip(&values) {
+        if v < c.min && blocked_samples.len() < 64 {
+            blocked_samples.push(diagnosis(g, *p, &fixed, &lamps, &chosen, c));
+        }
         if v < c.min || v > c.max {
             defects.push(json!({"type":if v<c.min{"dark"}else{"overexposed"},"at":p,"value":v}))
         }
@@ -666,8 +803,11 @@ pub fn solve(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<Lighting> {
     plan["coverage"] = json!({"stamp":s.meta(),"dark_zone_count":dark,"overexposed_zone_count":bright,"planes":planes,"valid_points":f.points.len(),"accepted":ok});
     let mut audit = s.meta();
     audit["ok"] = json!(ok);
-    audit["model"] =
-        json!("relative cosine inverse-square + voxel transmission, finite beam on added lights");
+    audit["model"] = json!(
+        "relative cosine inverse-square + structural voxels and native part intersections, finite beam on added lights"
+    );
+    audit["geometry"] = g.mask.report();
+    audit["dark_diagnostics"] = json!(blocked_samples);
     audit["limits"] = json!(c);
     audit["daylight"] = daylight;
     audit["gates"] = json!({"fixture_support":true,"floating_fixture":true,"fixture_collision":true,"window_obstruction":true,"light_budget":chosen.len()<=c.budget,
@@ -742,6 +882,45 @@ mod tests {
         g.put([1, 4, 0], "minecraft:bookshelf").unwrap();
         let (_, v) = optimize(&f, &g, &[], &fixed, &[], &c).unwrap();
         assert!((v[0] - left).abs() < 1e-12);
+    }
+    #[test]
+    fn local_diagnosis_distinguishes_a_part_hit_from_an_empty_reservation() {
+        let light = Lamp {
+            p: [12, 11, 8],
+            level: 15,
+            anchor: "test".into(),
+            block: "minecraft:lantern".into(),
+            zone: "test".into(),
+            existing: false,
+            offset: [0; 3],
+        };
+        let lamps = [light];
+        let p = [13, 8, 9];
+        let at = [13, 9, 9];
+        let limits = Limits::default();
+        let mut g = Grid::empty([0, 0, 0, 20, 12, 20]);
+        let sample = |g: &Grid| diagnosis(g, p, &[], &lamps, &[0], &limits);
+        let beams = Beams {
+            segments: BTreeMap::from([(at, vec![(lamps[0].p, p)])]),
+        };
+        for key in ["keepsake_shelf", "art_print"] {
+            let piece = crate::geometry::Piece::new(key, at, 0);
+            let shape = crate::geometry::Shape::new(piece).unwrap();
+            let expected = key == "keepsake_shelf";
+            assert_eq!(beams.intersects(&shape, &piece.cells()), expected);
+            g.mask.clear();
+            g.mask.add(shape).unwrap();
+            let data = sample(&g);
+            assert_eq!(data["cannot_reach_min_with_candidates"], expected);
+            if expected {
+                assert_eq!(data["all_on_upper_bound"], 0.);
+                assert_eq!(data["first_blockers"][0]["model"]["key"], key);
+                assert_eq!(data["first_blockers"][0]["source"], json!(lamps[0].p));
+            } else {
+                assert_eq!(data["blocked"], 0);
+                assert!(data["first_blockers"].as_array().unwrap().is_empty());
+            }
+        }
     }
     #[test]
     fn symmetry_and_uniformity_are_separate_gates() {

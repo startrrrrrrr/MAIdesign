@@ -29,10 +29,10 @@ impl Profile {
     }
 }
 
-fn rays(z: &Zone, eye: P, occupied: &Cells) -> [f64; 8] {
+fn rays(z: &Zone, eye: P, occupied: &crate::geometry::Scene) -> [f64; 8] {
     // Distance to first occluder along each horizontal direction, five cells max.
     // Stop a diagonal ray from escaping through a closed corner.
-    let clear = |p: P| z.cells.contains(&p) && !occupied.contains(&plus(p, [0, 1, 0]));
+
     [
         (-1, 0),
         (-1, 1),
@@ -44,6 +44,9 @@ fn rays(z: &Zone, eye: P, occupied: &Cells) -> [f64; 8] {
         (-1, -1),
     ]
     .map(|(x, k)| {
+        let from = crate::geometry::eye(eye);
+        let to = crate::geometry::eye(plus(eye, [x * 5, 0, k * 5]));
+        let clear = |p: P| z.cells.contains(&p) && !occupied.blocked(plus(p, [0, 1, 0]), from, to);
         let mut p = eye;
         let mut reach = 0.;
         for _ in 0..5 {
@@ -73,7 +76,7 @@ pub fn profile(
     entry: P,
     focus: P,
     walk: &Cells,
-    occupied: &Cells,
+    occupied: &crate::geometry::Scene,
 ) -> Option<Profile> {
     if z.kind == "circulation" {
         return None;

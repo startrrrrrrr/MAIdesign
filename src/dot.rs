@@ -339,14 +339,14 @@ fn interiors(
             .map(layout::room_value)
             .collect::<Vec<_>>();
         frames.push(Frame{slot:format!("floor-{:02}",level+1),
-            prompt:format!("Minecraft 第 {} 层正俯视内饰设计图，依据 {} 清楚表达实际墙线、门窗、楼梯、功能边界、向心组团、使用面、通道与对称灯位。依照实际可见天空和窗光进深安排书桌与备餐台，不能用玻璃贴图假造采光。标清茶几整毯、床两侧下床毯和门前垫与其各自锚点。厨房含备餐区不设椅子或餐桌，独立餐厅才设餐椅。卧室含学习区禁放任何沙发，直背椅仅配小书桌。无对应功能时留空。风格 {}。",level+1,json!(description),intent),
+            prompt:format!("Minecraft 第 {} 层正俯视内饰设计图，依据 {} 清楚表达实际墙线、门窗、楼梯、功能边界、向心组团、使用面、通道与照度分布。保留板块及子板块，依据门窗和动作顺序安排必需品，再量剩余空间选装饰。装饰无需镜像，照度对称独立验收。依照实际可见天空和窗光进深安排书桌与备餐台，不能用玻璃贴图假造采光。标清茶几整毯、床两侧下床毯和门前垫与其各自锚点。厨房含备餐区不设椅子或餐桌，独立餐厅才设餐椅。卧室含学习区禁放任何沙发，直背椅仅配小书桌。无对应功能时留空。风格 {}。",level+1,json!(description),intent),
             checks:vec!["top_down","matches_shell","matches_exterior","public_private","circulation","furniture_and_lighting","rug_anchors","furniture_scenes","daylight_and_shading"]});
     }
     for (i, r) in rooms.iter().enumerate() {
         let groups = r
             .zones
             .iter()
-            .map(|z| json!({"theme":z.kind,"required_families":crate::scenes::required(&z.kind),"walkable_percent":crate::scenes::bounds(&z.kind),"bounds":z.b,"furniture":crate::furniture::brief(&z.kind),"minimum_raised_details":crate::scenes::minimum(&z.kind,z.cells.len()),"minimum_floor_pieces":if z.kind=="circulation"{0}else{crate::furniture::quotas(z.cells.len()).0}}))
+            .map(|z| json!({"id":z.id,"theme":z.kind,"bedside":d.furniture_preferences.resolve(&d.building_type,z).bed_size.map(crate::bedside::Size::brief),"max_decor":crate::decor::quota(&z.kind,z.cells.len(),crate::style::neutral(&d.building_type)),"required_families":crate::scenes::required(&z.kind),"walkable_percent":crate::scenes::bounds(&z.kind),"bounds":z.b,"furniture":crate::furniture::brief(&z.kind),"minimum_raised_details":crate::scenes::minimum(&z.kind,z.cells.len()),"minimum_floor_pieces":if z.kind=="circulation"{0}else{crate::furniture::quotas(z.cells.len()).0}}))
             .collect::<Vec<_>>();
         let cozy = crate::aesthetic::cozy(&d.building_type, &r.kind);
         let plush = d
@@ -356,16 +356,16 @@ fn interiors(
             && crate::aesthetic::doll_room(&d.building_type, &r.kind, &r.zones[0].kind);
         let scene = match r.kind.as_str() {
             "kitchen" => {
-                "烹饪区必须有冰箱、水槽、灶台、操作岛台和备餐柜。冰箱前方逐扇留站位。全厨房无座椅、沙发和餐桌。按烹饪和备餐收纳分区，每个操作岛台放低砧板或烘焙组和较高器皿。另用挂勺、挂杯或备餐柜呼应。"
+                "烹饪区必须有冰箱、水槽、灶台、操作岛台和备餐柜。冰箱前方逐扇留站位。全厨房无座椅、沙发和餐桌。按窗光与取物、清洗、烹饪路径安排冰箱、水槽、炉灶，不套固定坐标。按烹饪和备餐收纳分区，每个操作岛台放低砧板或烘焙组和较高器皿。另用挂勺、挂杯或备餐柜呼应。"
             }
             "bedroom" => {
-                "卧室含学习区禁止单人或多人沙发，书桌配一把正对桌面的直背椅，留出桌前净空。点缀座钟、叠书、相片、折毯和花器。"
+                "按本组团 bedside 床型布置。单人床只配左侧或右侧一只床头柜。双人床可配一只或两侧各一只，柜位可错开，床头灯无需相同，可一灯配叠书和茶杯。保留抽屉前的通道与两侧下床毯。卧室含学习区禁止单人或多人沙发，书桌配一把正对桌面的直背椅，留出桌前净空。点缀座钟、叠书、相片、折毯和花器。"
             }
             "living" | "lounge" => {
                 "沙发只在休憩主组团，在沙发边、矮柜和墙上分层布置相框、书册、茶杯和花器。"
             }
             "bath" => {
-                "洗面柜和防滑垫、坐便器、收纳台配一种适合净空的淋浴或浴缸。干湿区错开，结合镜面、浴巾、香皂和卷巾。"
+                "洗面柜和防滑垫、坐便器、收纳台配一种适合净空的淋浴或浴缸。按门口隐私、墙面、干湿间隔与使用面推导相对位置。多间卫浴分别设计，避免只旋转同一套格局。结合镜面、浴巾、香皂和卷巾。"
             }
             "dining" => {
                 "围桌对坐，同一餐桌摆低餐盘配较高茶点、水果或细颈瓶。餐边柜或墙上另配餐具。"
@@ -432,6 +432,9 @@ fn interiors(
         }
         if r.kind == "bedroom" {
             checks.push("desk_chair_pair");
+            if r.zones.iter().any(|z| z.kind == "sleep") {
+                checks.push("bedside_by_bed_size");
+            }
         }
         if r.kind == "kitchen" {
             checks.push("no_kitchen_seating");
@@ -450,7 +453,7 @@ fn interiors(
             checks.push("doll_support");
         }
         frames.push(Frame{slot:format!("room-{:03}",i+1),
-            prompt:format!("单独画一张 Minecraft 板块内部人视设计图，房间 {}，组团 {}。家具、地毯、壁饰和小摆件全部采用 Immersive Furniture。体现 {}，保留窗前、中心锚点和使用面。以素净大面衬托局部焦点，展示台面、壁饰、绿植、吊灯和合适的功能设施。普通板块基底、主题、点缀按60/30/10，地沉墙明顶轻。{scene}{fabric}{figures}按 space_intent 的窗前净空、入口、通往各门的路线和活动区组织。柜体优先背靠实墙，避开窗和主通道。逐件标明可走到的使用面或接近位置，挂画、花艺和摆件要能从可达站位看到。同一板块最多选一个合适的专题主景，也可留空。鱼缸、壁炉、乐器、玩具等按场景选用，禁止堆齐。高柜旁用中高植株和矮柜形成起伏，相邻房间变换叶形、花器和吊植。每张台面留净至少四成。只按已有家具和门洞铺毯，不补无归属的毯。门垫顺门宽，水槽和设备垫只在正面。推门见焦点，通行绕开视锥，普通组团主件占地30%到45%，遵守各组团可通行面积区间。窗帘与侧滑门只靠真实洞口旁的实墙。书桌和操作面优先侧采光，避免高柜挡窗或电视正对亮窗。高低轮廓、桌面花艺、落地植物和顶面垂藤，桌面至少留40%净空。点缀色两至三处呼应。过渡空间保持通畅。",layout::room_value(r),json!(groups),intent),
+            prompt:format!("单独画一张 Minecraft 板块内部人视设计图，房间 {}，组团 {}。家具、地毯、壁饰和小摆件全部采用 Immersive Furniture。体现 {}，保留窗前、中心锚点和使用面。以素净大面衬托局部焦点，展示台面、壁饰、绿植、吊灯和合适的功能设施。普通板块基底、主题、点缀按60/30/10，地沉墙明顶轻。{scene}{fabric}{figures}先定板块与子板块，再排必需品，最后在余位选装饰。按 fit、admission 和承托面调整，不套模板。整段空墙可考虑壁炉或景缸，单格可放乐器或盆栽，空台面按用途选积木、卷巾或文具。柜位、窗帘、台面陈设可错落。挂画优先平视高度，高挂须在高柜上方，吊植让开预留灯位及其下一格。按 space_intent 的窗前净空、入口、通往各门的路线和活动区组织。柜体优先背靠实墙，避开窗和主通道。逐件标明可走到的使用面或接近位置，挂画、花艺和摆件要能从可达站位看到。同一板块最多选一个合适的专题主景，也可留空。鱼缸、壁炉、乐器、玩具等按场景选用，禁止堆齐。高柜旁用中高植株和矮柜形成起伏，相邻房间变换叶形、花器和吊植。每张台面留净至少四成。只按已有家具和门洞铺毯，不补无归属的毯。门垫顺门宽，水槽和设备垫只在正面。推门见焦点，通行绕开视锥，普通组团主件占地30%到45%，遵守各组团可通行面积区间。窗帘与侧滑门只靠真实洞口旁的实墙。书桌和操作面优先侧采光，避免高柜挡窗或电视正对亮窗。高低轮廓、桌面花艺、落地植物和顶面垂藤，桌面至少留40%净空。点缀色两至三处呼应。过渡空间保持通畅。",layout::room_value(r),json!(groups),intent),
             checks});
     }
     if !wire.is_null() {
@@ -474,6 +477,7 @@ fn interiors(
 fn geometry(s: &Shell, d: &Design) -> Res<Value> {
     let mut rooms = vec![];
     let layout = layout::plan(s, &d.building_type, &d.rooms)?;
+    d.furniture_preferences.check_beds(&layout)?;
     let thresholds = crate::rugs::thresholds(s, &layout, d.quality.as_ref().map(|q| q.entry));
     for r in &layout {
         let [x, y, z, u, top, w] = r.b;
@@ -497,7 +501,7 @@ fn geometry(s: &Shell, d: &Design) -> Res<Value> {
             "clusters":r.zones.iter().map(|z|json!({"id":z.id,"theme":z.kind,"space_intent":crate::space::plan(s,z,d.quality.as_ref().map(|q|q.entry)),"furniture_scene":crate::scenes::selection(&d.building_type,r,z,d.quality.as_ref(),&d.furniture_preferences.resolve(&d.building_type,z)),"threshold_mats":thresholds.get(z),"bounds":z.b,"center_xz_twice":layout::center(z.b)})).collect::<Vec<_>>()}));
     }
     Ok(
-        json!({"unavailable_thresholds":thresholds.skipped,"furniture_catalog":crate::media::catalog(),"frame":s.meta(),"rooms":rooms,"client":d.quality,"style":style::intent(&d.building_type)?,"lighting":d.lighting}),
+        json!({"reserved_lamp_clearance":crate::light::reserved(s,&layout,&d.lighting)?,"unavailable_thresholds":thresholds.skipped,"furniture_catalog":crate::media::catalog(),"frame":s.meta(),"rooms":rooms,"client":d.quality,"style":style::intent(&d.building_type)?,"lighting":d.lighting}),
     )
 }
 
@@ -693,6 +697,7 @@ pub fn execute(args: Job) -> Res<Value> {
     let mut req = interiors(&art, &s, &d, &approved, &request_key, &wire)?;
     req.context = geometry(&s, &d)?;
     req.context["library"] = library.clone();
+    req.context["geometry_policy"] = crate::geometry::policy();
     req.context["community_geometry"] = crate::library::render();
     if !wire.is_null() {
         req.context["wireframe"] = wire.clone();
@@ -735,7 +740,23 @@ pub fn execute(args: Job) -> Res<Value> {
     run_svoxel(&exe, &runtime, &["structure", "audit"], &structure, None)?;
     let temp = tempfile::tempdir_in(&base).map_err(io)?;
     let result = temp.path().join("result");
-    let mut report = finish(&structure, &d, &result, Mode::Run)?;
+    // The staging directory is always temporary. Keep one bounded,
+    // non-authoritative explanation of a rejected lighting solution.
+    let mut report = finish(&structure, &d, &result, Mode::Run).map_err(|why|{
+        if args.phase!=Phase::Finish{return why;}
+        let Ok(audit)=read_json(&result.join("lighting/lighting_audit.json")) else{return why;};
+        if audit["ok"]!=false{return why;}
+        let file=base.join("last_lighting_failure.json");
+        let record=json!({"schema":"maidesign.lighting_failure.v1","accepted":false,"request":req.stamp,
+            "base_hash":audit["base_hash"],"tool_version":env!("CARGO_PKG_VERSION"),"geometry":audit["geometry"],
+            "limits":audit["limits"],"gates":audit["gates"],"candidates":audit["candidates"],
+            "dark_diagnostics":audit["dark_diagnostics"],
+            "first_violations":audit["violations"].as_array().map(|v|&v[..v.len().min(64)])});
+        match store(&file,&record) {
+            Ok(())=>format!("{why} Diagnostics saved to {}",file.display()),
+            Err(err)=>format!("{why} Could not save diagnostics: {err}"),
+        }
+    })?;
     let verified = finish(&structure, &d, &result, Mode::Verify)?;
     if verified != report {
         return Err("stage replay changed".into());
@@ -786,6 +807,8 @@ pub fn execute(args: Job) -> Res<Value> {
     // change selection preferences and mounting resources, never the limits.
     let mut policy = json!(d);
     policy["library_policy"] = crate::library::policy_key(&job)?;
+    // A change in bed capacity is a different brief, never a styling gain.
+    policy["bed_sizes"] = policy["furniture_preferences"]["bed_sizes"].clone();
     for k in ["layout_seed", "furniture_preferences"] {
         policy.as_object_mut().unwrap().remove(k);
     }

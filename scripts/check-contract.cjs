@@ -33,6 +33,18 @@ for (const stage of ["interior","lighting"]){
     }
 }
 const final=read(path.join(result,"final_manifest.json"));
+const interiorAudit=read(path.join(result,"interior/interior_audit.json"));
+const lightingAudit=read(path.join(result,"lighting/lighting_audit.json"));
+const finalAudit=read(path.join(result,"final_audit.json"));
+assert.equal(finalAudit.gates.geometry_consistent,true);
+assert.equal(finalAudit.geometry.schema,"maidesign.geometry.v1");
+assert.match(finalAudit.geometry.placement_sha256,/^[0-9a-f]{64}$/);
+for (const stage of [interiorAudit,lightingAudit]){
+    assert.equal(stage.base_hash,manifest.base_hash);
+    assert.deepEqual(stage.geometry,finalAudit.geometry);
+}
+const ops=read(path.join(result,"interior/interior.patch.json")).operations;
+assert.equal(finalAudit.geometry.reserved_cells,ops.length);
 assert.equal(crypto.createHash("sha256").update(readFileSync(path.join(result,"final.schem"))).digest("hex"),final.final_sha256);
 const samples=read(path.join(result,"lighting/illuminance.json")).samples;
 const cfg=read(path.join(result,"design.json")).lighting;

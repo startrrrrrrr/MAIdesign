@@ -86,7 +86,10 @@ impl Asset {
             return Err(format!("changed furniture model {}", self.name));
         }
         let raw = decompress_nbt_auto(&data)?;
-        let f = NbtCur::new(&raw).parse_root()?;
+        let mut f = NbtCur::new(&raw).parse_root()?;
+        if self.origin == "immersive-library" {
+            crate::library::normalize_header(&mut f);
+        }
         if f.get("Name").and_then(V::as_str) != Some(self.name.as_str())
             || f.get("ContentID").and_then(V::as_i32) != Some(self.content)
             || f.get("LightLevel").and_then(V::as_i32) != Some(self.light)
@@ -94,9 +97,6 @@ impl Asset {
                 .iter()
                 .enumerate()
                 .any(|(i, k)| f.get(*k).and_then(V::as_i32) != Some(self.size[i]))
-            || f.get("Elements")
-                .and_then(V::as_list)
-                .is_none_or(|v| v.is_empty() || v.len() > 4096)
         {
             return Err(format!("invalid model metadata {}", self.name));
         }
@@ -160,25 +160,27 @@ pub fn model(op: &Value) -> Res<(&'static Asset, usize)> {
     }
     Ok((asset, angle as usize / 90))
 }
-pub fn embed(g: &mut Grid, p: P, op: &Value) -> Res<()> {
-    let (a, n) = model(op)?;
-    let fields = crate::aesthetic::recolor(a.fields()?, &op["metadata"]["palette"])?;
+pub(crate) fn write_entity(g: &mut Grid, p: P, lift: i32, fields: BTreeMap<String, V>) -> Res<()> {
     let data = BTreeMap::from([
         ("Furniture".into(), V::Compound(fields)),
         ("SubOffsetX".into(), V::Int(8)),
-        ("SubOffsetY".into(), V::Int(a.lift)),
+        ("SubOffsetY".into(), V::Int(lift)),
         ("SubOffsetZ".into(), V::Int(8)),
     ]);
-    g.entity(p, "immersive_furniture:furniture", data)?;
-    for v in a.volume(p, n) {
-        if !inside(g.b, v) || !air(g.get(v)) || !g.mask.insert(v) {
+    g.entity(p, "immersive_furniture:furniture", data)
+}
+pub fn embed(g: &mut Grid, p: P, op: &Value) -> Res<()> {
+    let (a, _) = model(op)?;
+    let fields = crate::aesthetic::recolor(a.fields()?, &op["metadata"]["palette"])?;
+    write_entity(g, p, a.lift, fields)?;
+    let item = crate::geometry::actual(op)?.ok_or("missing furniture master")?;
+    let shape = crate::geometry::Shape::new(item)?;
+    for v in item.cells() {
+        if !inside(g.b, v) || !air(g.get(v)) || g.mask.contains(&v) {
             return Err(format!("overlapping furniture volume {v:?}"));
         }
-        if a.soft(p, n, v) {
-            g.soft.insert(v);
-        }
     }
-    Ok(())
+    g.mask.add(shape)
 }
 
 /// Reconstruct every proxy from the master. An unrelated voxel cannot borrow a
@@ -238,8 +240,7 @@ pub fn validate(s: &Shell, patch: &Value) -> Res<()> {
             if !volume.insert(at)
                 || !s.writable(at)
                 || !s.clearance(at)
-                || crate::space::window(s, at).is_some()
-                || (!a.soft(p, n, at) && crate::style::reserve_windows(s, at))
+                || (!a.soft(p, n, at) && crate::style::beside_door(s, at))
             {
                 return Err(format!(
                     "{} conflicts with shell or opening at {at:?}",

@@ -137,6 +137,28 @@ pub const GATES: [&str; 8] = [
     "material_policy",
 ];
 
+impl Volume {
+    pub fn is_window(&self) -> bool {
+        matches!(self.kind.as_str(), "window" | "glazing" | "skylight")
+    }
+    fn has_glass(&self, g: &Grid) -> bool {
+        let [x, y, z, a, b, c] = self.bounds;
+        (y..=b).any(|h| (x..=a).any(|i| (z..=c).any(|j| g.get([i, h, j]).contains("glass"))))
+    }
+    // A manifest may group non-coplanar panes into one large AABB.
+    // Keep the original declaration. Narrow its membership to physical
+    // panes when present; an unglazed declared aperture is still reserved.
+    pub fn contains(&self, g: &Grid, p: P) -> bool {
+        inside(self.bounds, p)
+            && (!self.is_window()
+                || g.get(p).contains("glass")
+                || !g
+                    .aperture_masks
+                    .get(&self.bounds)
+                    .copied()
+                    .unwrap_or_else(|| self.has_glass(g)))
+    }
+}
 impl Shell {
     pub fn load(dir: &Path) -> Res<Self> {
         let m = read_json(&dir.join("structure_manifest.json"))?;
@@ -207,8 +229,13 @@ impl Shell {
         let volumes = |k: &str| {
             serde_json::from_value::<Vec<Volume>>(m[k].clone()).map_err(|e| e.to_string())
         };
+        let openings = volumes("openings")?;
+        for o in openings.iter().filter(|o| o.is_window()) {
+            let physical = o.has_glass(&grid);
+            grid.aperture_masks.insert(o.bounds, physical);
+        }
         Ok(Shell {
-            openings: volumes("openings")?,
+            openings,
             reserved: volumes("reserved_volumes")?,
             protected: volumes("protected_regions")?,
             anchors,
@@ -228,25 +255,28 @@ impl Shell {
                             .any(|w| id.contains(w))
                     })
             })
-            && !self
-                .protected
-                .iter()
-                .chain(&self.openings)
-                .any(|r| inside(r.bounds, p))
+            && !self.protected.iter().any(|r| inside(r.bounds, p))
+            // An inferred pane mask only refines visibility. The v1 contract
+            // reserves the entire declared opening against patch writes.
+            && !self.openings.iter().any(|r| inside(r.bounds, p))
             && !self
                 .anchors
                 .iter()
                 .any(|a| a.position == p && a.kind.ends_with("_entry"))
     }
     pub fn clearance(&self, [x, y, z]: P) -> bool {
-        self.openings.iter().all(|o| {
-            let [a, b, c, u, v, w] = o.bounds;
-            let pad = if o.kind == "stairwell" { 2 } else { 1 };
-            y < b - 1 || y > v || x < a - pad || x > u + pad || z < c - pad || z > w + pad
-        }) && !self.anchors.iter().any(|a| {
-            let [i, j, k] = a.position;
-            a.kind.ends_with("_entry") && (i - x).abs() + (k - z).abs() <= 1 && (j - y).abs() <= 1
-        })
+        crate::geometry::window(self, [x, y, z]).is_none()
+            && self.openings.iter().filter(|o| !o.is_window()).all(|o| {
+                let [a, b, c, u, v, w] = o.bounds;
+                let pad = if o.kind == "stairwell" { 2 } else { 1 };
+                y < b - 1 || y > v || x < a - pad || x > u + pad || z < c - pad || z > w + pad
+            })
+            && !self.anchors.iter().any(|a| {
+                let [i, j, k] = a.position;
+                a.kind.ends_with("_entry")
+                    && (i - x).abs() + (k - z).abs() <= 1
+                    && (j - y).abs() <= 1
+            })
     }
     pub fn meta(&self) -> Value {
         let m = &self.manifest;

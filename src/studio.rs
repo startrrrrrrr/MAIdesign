@@ -80,7 +80,12 @@ fn clean(v: Option<&V>) -> Option<String> {
     v.and_then(V::as_str)
         .map(|s| s.chars().filter(|c| !c.is_control()).take(256).collect())
 }
-fn geometry(pin: &Pin, f: &Fields, row: Option<&Row>, mods: &BTreeSet<String>) -> Res<Value> {
+pub(super) fn geometry(
+    pin: &Pin,
+    f: &Fields,
+    row: Option<&Row>,
+    mods: &BTreeSet<String>,
+) -> Res<Value> {
     let parts = f
         .get("Elements")
         .and_then(V::as_list)
@@ -130,8 +135,7 @@ fn geometry(pin: &Pin, f: &Fields, row: Option<&Row>, mods: &BTreeSet<String>) -
         let approx = kind != "element"
             || source == "unknown"
             || angle.is_none()
-            || (angle != Some(0.)
-                && (origin.is_none() || !matches!(axis.as_str(), "x" | "y" | "z")));
+            || (angle != Some(0.) && !matches!(axis.as_str(), "x" | "y" | "z"));
         if approx {
             approximations += 1;
         }
@@ -176,7 +180,14 @@ fn geometry(pin: &Pin, f: &Fields, row: Option<&Row>, mods: &BTreeSet<String>) -
         let list=f.get(k).and_then(V::as_list);
         json!({"field":k,"count":list.map(|v|v.len()),"names":list.into_iter().flatten().take(512).filter_map(|v|clean(Some(v)).or_else(||v.as_compound().and_then(|o|clean(o.get("Name").or_else(||o.get("Source")))))).collect::<Vec<_>>()})
     });
-    let eligible = inspect(pin, f, row);
+    let d = Design {
+        quality: Some(crate::style::Quality {
+            entry: [0; 3],
+            mods: mods.clone(),
+        }),
+        ..Default::default()
+    };
+    let eligible = require_target(f, &d).and_then(|_| inspect(pin, f, row));
     let game = match eligible {
         Ok(m) => json!({"eligible":true,"slot":m.slot,"needs_job_validation":true}),
         Err(e) => json!({"eligible":false,"reason":e}),

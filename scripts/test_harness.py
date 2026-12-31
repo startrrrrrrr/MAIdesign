@@ -36,11 +36,13 @@ def metrics():
     zone=dict(zone="zone",total_cells=50,walkable_bounds=[55,70],walkable_percent=61,
               floor_pieces=6,model_types=4,coverage=.32,elevated_accents=4,largest_unassigned_square=3,
               scene=dict(theme="media",room_type="living",required_families=["tv"],minimum_raised_details=2))
-    return dict(tool_version="unit",base_hash="a",recipe_sha256="b",rooms=1,clusters=1,ok=True,
+    facts=dict(schema="maidesign.geometry.v1",rules=dict(version=1),placement_sha256="e"*64,models=6,reserved_cells=12)
+    space=dict(schema="maidesign.space.v2",geometry=copy.deepcopy(facts),reachable_furniture=6)
+    return dict(geometry=facts,interior_blocks=12,tool_version="unit",base_hash="a",recipe_sha256="b",rooms=1,clusters=1,ok=True,
                 unassigned_functions=[],views=dict(reviewer="Dot"),gates=dict.fromkeys(h.GATES,True),
                 harness=dict(building_type="hotel",brief_sha256="c",policy_sha256="d"),
                 daylight=dict(ok=True,sky_level=10,min_retained=.5,model="unit",planes=[day]),
-                acceptance=dict(zones=[zone],planes=[plane],aesthetics=[dict(room="living",doll_target=1)],
+                acceptance=dict(space=space,zones=[zone],planes=[plane],aesthetics=[dict(room="living",doll_target=1)],
                                 preserved_structure=True,vanilla_furniture=0))
 
 
@@ -169,6 +171,16 @@ class Contracts(unittest.TestCase):
             h.validate([lesson()]*25,{"hotel"})
         with self.assertRaisesRegex(ValueError,"two new"):
             h.validate([dict(lesson(),id=str(i),symptom=str(i)) for i in range(3)],{"hotel"})
+
+    def test_l0_pose_may_change_but_each_receipt_must_agree(self):
+        a,b=metrics(),metrics()
+        b["geometry"]["placement_sha256"]="b"*64
+        self.assertTrue(h.compare(a,b)["blockers"])
+        b["acceptance"]["space"]["geometry"]=copy.deepcopy(b["geometry"])
+        self.assertFalse(h.compare(a,b)["blockers"])
+        b["geometry"]["rules"]["sight"]="proxy"
+        b["acceptance"]["space"]["geometry"]=copy.deepcopy(b["geometry"])
+        self.assertIn("changed geometry rules",h.compare(a,b)["blockers"])
 
     def test_measurements_aligned_without_score_hacking(self):
         planes=[dict(area="b",y=4,v=1),dict(area="a",y=4,v=2)]

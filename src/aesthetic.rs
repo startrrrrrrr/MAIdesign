@@ -246,7 +246,9 @@ pub fn recolor(mut fields: BTreeMap<String, V>, scheme: &Value) -> Res<BTreeMap<
     };
     let warm = scheme["fixture"] == "warm";
     let Some(V::List(_, parts)) = fields.get_mut("Elements") else {
-        return Err("missing model elements".into());
+        // No editable surface list. Preserve opaque native values.
+        // Placement only depends on the declared cells.
+        return Ok(fields);
     };
     for part in parts {
         let V::Compound(element) = part else { continue };
@@ -364,23 +366,26 @@ pub fn is_doll(block: &str) -> bool {
     )
 }
 use crate::rugs::portals;
-pub fn visible(s: &Shell, z: &Zone, entry: P, focus: P, volume: &Cells) -> bool {
+pub fn visible(s: &Shell, z: &Zone, entry: P, focus: P, volume: &crate::geometry::Scene) -> bool {
     let gates = portals(s, z, entry);
     let Some(&eye) = gates.iter().min_by_key(|&&p| layout::distance(p, entry)) else {
         return true;
     };
-    let dx = focus[0] - eye[0];
-    let dz = focus[2] - eye[2];
-    let len = dx.abs().max(dz.abs());
-    (1..len).all(|step| {
-        let p = [
-            eye[0] + (dx as f64 * step as f64 / len as f64).round() as i32,
-            eye[1] + 1,
-            eye[2] + (dz as f64 * step as f64 / len as f64).round() as i32,
-        ];
-        layout::distance([p[0], focus[1], p[2]], focus) <= 2
-            || (!volume.contains(&p) && !solid(s.grid.get(p)))
-    })
+    let from = crate::geometry::eye(eye);
+    let to = crate::geometry::eye(focus);
+    let mut clear = true;
+    // Traverse the entire eye-height segment, retaining the focal group
+    // exception. Rounding a single X/Z sample per step misses thin parts.
+    crate::geometry::segment(
+        [eye[0], eye[1] + 1, eye[2]],
+        [focus[0], eye[1] + 1, focus[2]],
+        |p| {
+            clear = layout::distance([p[0], focus[1], p[2]], focus) <= 2
+                || (!volume.blocked(p, from, to) && !solid(s.grid.get(p)));
+            clear
+        },
+    );
+    clear
 }
 pub fn cone(z: &Zone, focus: P, n: usize) -> Cells {
     if !matches!(z.kind.as_str(), "media" | "conversation") {
@@ -532,7 +537,6 @@ pub fn audit_room(
     let mut pillow_dolls = 0;
     let mut doll_positions = Cells::new();
     let mut upholstered = 0;
-    let mut filled = Cells::new();
     for op in ops.iter().filter(|o| o["metadata"]["room"] == r.id) {
         let m = &op["metadata"];
         if m["palette"] != scheme {
@@ -540,7 +544,6 @@ pub fn audit_room(
         }
         let b = op["block"].as_str().ok_or("missing block")?;
         let p = position(op)?;
-        filled.insert(p);
         if is_doll(b) {
             props.push((op, "doll"));
             continue;
@@ -554,10 +557,12 @@ pub fn audit_room(
         let (asset, n) = media::model(op)?;
         let k = key(op);
         masters.push(k);
-        if k == "quilt_bed" {
+        if crate::bedside::pillow_support(k) {
             pillows.insert(pillow(p, n), (&m["zone"], n));
         }
-        if matches!(
+        if crate::library::base(k) == "single_bed" {
+            upholstered += 1;
+        } else if matches!(
             crate::library::base(k),
             "linen_sofa" | "linen_armchair" | "linen_settee" | "quilt_bed" | "linen_chair"
         ) {
@@ -772,7 +777,7 @@ pub fn audit_room(
                 .filter(|&p| style::stand(g, p))
                 .collect();
             let gates = portals(s, z, q.entry);
-            if !visible(s, z, q.entry, focal, &filled)
+            if !visible(s, z, q.entry, focal, &g.mask)
                 || !transit(s, z, q.entry, focal, turn, &walking)
             {
                 return Err(format!(
@@ -780,7 +785,7 @@ pub fn audit_room(
                     z.id
                 ));
             }
-            let view = crate::view::profile(s, z, q.entry, focal, &walking, &filled);
+            let view = crate::view::profile(s, z, q.entry, focal, &walking, &g.mask);
             if record["entry_view"] != json!(view) {
                 return Err(format!("{} changed entry route or sight distances", z.id));
             }

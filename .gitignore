@@ -31,6 +31,7 @@ private-cache/
 **/review.json
 **/review.template.json
 **/accepted.json
+**/last_lighting_failure.json
 **/requests.json
 *.png
 *.jpg

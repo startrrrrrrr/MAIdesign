@@ -49,10 +49,13 @@ pub fn attached(key: &str, p: P, n: usize) -> Option<Group> {
     let (kind, pieces) = match crate::library::base(key) {
         "coffee" => ("tea", vec![panel("coffee", 0, 0, 0)]),
         "coffee_compact" => ("tea", vec![panel("coffee_compact", 0, 0, 0)]),
-        // The headboard is +Z. Leave the two nightstands at Z=2 undisturbed.
-        "bed" | "quilt_bed" => (
+        // The pair tracks the mattress, independently of cabinet count.
+        "bed" | "quilt_bed" | "single_bed" => (
             "bedside",
-            vec![panel("runner", -1, 0, 1), panel("runner", 3, 0, 1)],
+            vec![
+                panel("runner", -1, 0, 1),
+                panel("runner", media::get(key).ok()?.size[0], 0, 1),
+            ],
         ),
         "sink" | "basin" => ("wash", vec![panel("mat", 0, -1, 0)]),
         "pc" | "healer" => ("service", vec![panel("service_mat", 0, -1, 0)]),
@@ -258,7 +261,7 @@ pub fn audit(z: &Zone, ops: &[Value], record: &Value, g: &Grid, entries: &[Group
                 actual.insert((key, p, n));
                 for v in a.volume(p, n) {
                     if a.soft(p, n, v) {
-                        if !g.soft.contains(&v) || !style::stand(g, v) {
+                        if !g.mask.soft(v) || !style::stand(g, v) {
                             return Err(format!("{} blocked textile at {v:?}", z.id));
                         }
                         soft.insert(v);

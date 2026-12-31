@@ -33,6 +33,10 @@ const STYLES: [&str; 6] = [
     "clean",
     "industrial",
 ];
+pub fn decorative(key: &str) -> bool {
+    ALL.get(crate::library::base(key))
+        .is_some_and(|p| p.uses.get("decor").is_some_and(|&v| v > 0))
+}
 pub fn profile(key: &str) -> Value {
     let mut profile = json!(
         ALL.get(crate::library::base(key))
@@ -151,6 +155,8 @@ pub struct Preference {
 #[derive(Default, Debug, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    bed_sizes: BTreeMap<String, crate::bedside::Size>,
     default: Preference,
     by_theme: BTreeMap<String, Preference>,
 }
@@ -187,6 +193,31 @@ impl Config {
         }
         Ok(())
     }
+    pub fn check_beds(&self, rooms: &[crate::layout::Room]) -> Res<()> {
+        for key in self.bed_sizes.keys() {
+            if key != "*"
+                && !rooms
+                    .iter()
+                    .flat_map(|r| &r.zones)
+                    .any(|z| z.kind == "sleep" && z.id == *key)
+            {
+                return Err(format!("bed_sizes: {key} is not a sleep zone"));
+            }
+        }
+        Ok(())
+    }
+    pub fn explicit_bed_size(&self, z: &Zone) -> Option<crate::bedside::Size> {
+        self.bed_sizes
+            .get(&z.id)
+            .or_else(|| self.bed_sizes.get("*"))
+            .copied()
+    }
+    fn bed_size(&self, z: &Zone) -> Option<crate::bedside::Size> {
+        (z.kind == "sleep").then(|| {
+            self.explicit_bed_size(z)
+                .unwrap_or_else(|| crate::bedside::Size::automatic(z))
+        })
+    }
     pub fn resolve(&self, typ: &str, z: &Zone) -> Context {
         let base = &self.default;
         let over = self.by_theme.get(&z.kind).unwrap_or(base);
@@ -210,6 +241,8 @@ impl Config {
             .or(base.purpose.as_ref())
             .filter(|v| *v != "auto");
         Context {
+            bed_size: self.bed_size(z),
+            restrained: crate::style::neutral(typ),
             cafe: matches!(typ, "cafe" | "咖啡馆"),
             style: choice.cloned().unwrap_or_else(|| sty.into()),
             purpose: purpose.cloned(),
@@ -220,8 +253,11 @@ impl Config {
 }
 #[derive(Clone, Serialize)]
 pub struct Context {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bed_size: Option<crate::bedside::Size>,
     #[serde(skip)]
     cafe: bool,
+    pub restrained: bool,
     style: String,
     purpose: Option<String>,
     warmth: u8,

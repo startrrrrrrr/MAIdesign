@@ -77,7 +77,7 @@ fn auto(s: &Shell) -> Res<Vec<(RoomSpec, Cells)>> {
             continue;
         }
         if s.reserved.iter().any(|r| inside(r.bounds, p))
-            && !s.openings.iter().any(|o| inside(o.bounds, p))
+            && !s.openings.iter().any(|o| o.contains(&s.grid, p))
             && (3..=17).any(|h| y + h <= g.b[4] && solid(g.get([x, y + h, z])))
         {
             floors.entry(y).or_default().insert(p);

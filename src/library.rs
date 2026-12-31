@@ -20,11 +20,13 @@ use std::{
     sync::OnceLock,
     time::Duration,
 };
+#[path = "library_audit.rs"]
+mod audit;
 #[path = "studio.rs"]
 mod studio;
 const ENDPOINT: &str = "https://mca.conczin.net/v3/content/furniture";
 const MAX: u64 = 2 << 20;
-const INDEX: &str = "d3c5dce88950ed10a4aefb3517c7ca51b52b5d7dee63fba3b2b5a9204b3cd2d4";
+const INDEX: &str = "67939699d5e3b51989854f235bd08b9a666458f8f84c3ed4817a0374bf77d87b";
 type Fields = BTreeMap<String, V>;
 #[derive(Args)]
 pub struct Cli {
@@ -33,6 +35,14 @@ pub struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Check all snapshot IDs in the private cache, with four in-memory rotations.
+    Audit {
+        #[arg(long)]
+        out: PathBuf,
+        /// Also scan integer IDs cached after the release snapshot.
+        #[arg(long)]
+        include_cached: bool,
+    },
     /// Inspect a single model as editable local geometry without entering a game job.
     Preview {
         #[arg(long)]
@@ -89,6 +99,7 @@ pub struct Row {
     scenes: BTreeMap<String, u8>,
     warmth: u8,
     decor: u8,
+    decor_role: String,
     confidence: u8,
 }
 fn io(e: impl std::fmt::Display) -> String {
@@ -120,7 +131,7 @@ fn root() -> Res<PathBuf> {
                 return None;
             }
             let data = apps.parent()?.join("资料");
-            data.join("library-0.9.4.json.gz")
+            data.join("library-0.9.7.json.gz")
                 .is_file()
                 .then(|| data.join("private-cache").join("immersive-library"))
         })
@@ -231,7 +242,9 @@ fn fields(bytes: &[u8]) -> Res<Fields> {
         return Err("expected bounded gzip furniture NBT".into());
     }
     let raw = read_gzip_bounded(bytes, 8 << 20, "community furniture")?;
-    NbtCur::new(&raw).parse_root()
+    let mut f = NbtCur::new(&raw).parse_root()?;
+    normalize_header(&mut f);
+    Ok(f)
 }
 fn restore(p: &Pin) -> Res<Fields> {
     valid_id(p.id)?;
@@ -333,6 +346,10 @@ fn encode(s: &str) -> String {
 }
 pub fn execute(cli: Cli) -> Res<Value> {
     match cli.action {
+        Action::Audit {
+            out,
+            include_cached,
+        } => audit::run(&out, include_cached),
         Action::Preview { id, out, offline } => studio::run(Some(id), None, out, offline),
         Action::Studio {
             scene,
@@ -423,9 +440,18 @@ pub fn execute(cli: Cli) -> Res<Value> {
                 "native_name":f.get("Name").and_then(V::as_str),"content_id":identity(&pin,&f)?,
                 "size":(["SizeX","SizeY","SizeZ"].map(|k|integer(&f,k).ok())),"elements":f.get("Elements").and_then(V::as_list).map(|v|v.len())});
             v["native_summary"] = summary(&f);
+            v["required_mods"] = json!(dependency_names(&f).ok());
+            v["loaded"] = json!(true);
+            v["role_assigned"] = json!(false);
+            v["occupancy"] = json!({"policy":"declared_blocks","size":occupied_size(&f).ok()});
             match inspect(&pin, &f, row) {
                 Ok(m) => {
-                    v["eligible"] = json!(true);
+                    v["role_assigned"] = json!(true);
+                    let why = require_target(&f, &Design::default()).err();
+                    v["eligible"] = json!(why.is_none());
+                    if let Some(why) = why {
+                        v["reason"] = json!(why);
+                    };
                     v["render"] = m.render;
                 }
                 Err(e) => {
@@ -537,6 +563,10 @@ fn classify(title: &str, category: &str) -> Option<&'static str> {
             && !has(&["lounge", "recliner", "沙滩", "休闲"])
         {
             "willow"
+        } else if (s.ends_with("single bed") || s.ends_with("twin bed") || s.ends_with("单人床"))
+            && !has(&["dog", "cat", "bunk", "pet", "flower"])
+        {
+            "single_bed"
         } else if (s.ends_with(" bed") || s == "bed" || s.ends_with("双人床"))
             && !has(&["dog", "cat", "bunk", "pet", "flower"])
         {
@@ -552,6 +582,26 @@ fn classify(title: &str, category: &str) -> Option<&'static str> {
             "餐桌",
         ]) {
             return None;
+        } else if has(&["upright piano", "electric piano", "立式钢琴", "电钢琴"]) {
+            "upright_piano"
+        } else if has(&["guitar", "吉他"]) && !has(&["wall", "hanger", "挂"]) {
+            "guitar_stand"
+        } else if has(&[
+            "model train",
+            "toy aircraft",
+            "toy airplane",
+            "wooden toy",
+            "玩具飞机",
+        ]) {
+            "toy_train"
+        } else if has(&["soap dispenser", "soap dish", "皂碟", "洗手液"]) {
+            "soap_set"
+        } else if has(&["rolled towel", "bath salts", "卷巾", "浴盐"]) {
+            "linen_rolls"
+        } else if has(&["pencil holder", "pencil cup", "pen holder", "笔筒"]) {
+            "pencil_cup"
+        } else if has(&["herb pot", "potted herb", "香草盆"]) {
+            "herb_pots"
         } else if has(&["plush", "teddy bear", "布偶", "玩偶"]) {
             "rag_bear"
         } else if has(&["toy blocks", "wooden blocks toy", "积木"]) {
@@ -687,202 +737,317 @@ fn safe_number(v: Option<&V>, default: f64) -> Res<f64> {
             .ok_or_else(|| "bad numeric field".to_string())
     })
 }
-fn inspect(pin: &Pin, f: &Fields, row: Option<&Row>) -> Res<Model> {
+fn catalog_role(r: &Row) -> Option<&'static str> {
+    let name = r.name.to_lowercase().replace(['_', '-'], " ");
+    let has = |a: &[&str]| a.iter().any(|s| name.contains(s));
+    if has(&[
+        "test ",
+        "unfinished",
+        "part ",
+        "broken",
+        "cover",
+        "puzzle",
+        "组件",
+        "半成品",
+        "toilet paper",
+        "headboard",
+        "curtain rod",
+        "chair mat",
+        "piano stool",
+        "piano chair",
+    ]) {
+        return None;
+    }
+    if let Some(key) = classify(&r.name, &r.group) {
+        return Some(key);
+    }
+    Some(match r.category.as_str() {
+        "冷藏" if has(&["fridge", "refrigerator", "冰箱"]) => "fridge",
+        "坐便" if has(&["toilet", "wc", "马桶", "坐便"]) => "wc",
+        "洗浴" if has(&["bathtub", "bath tub", "浴缸"]) => "bath_tub",
+        "洗浴" if has(&["shower", "淋浴"]) && !has(&["head", "curtain", "door"]) => "shower",
+        "水槽与洗面" if has(&["sink", "basin", "水槽", "洗手池"]) => "sink",
+        "烹饪" if has(&["oven", "stove", "炉灶", "烤箱"]) && !has(&["microwave", "pizza"]) => {
+            "oven"
+        }
+        "收纳" | "柜与抽屉" if has(&["wardrobe", "closet", "衣柜"]) => "wardrobe",
+        "窗帘与遮阳" if has(&["curtain", "drape", "窗帘"]) => "curtain",
+        "镜面与梳洗镜" => "mirror",
+        "玩偶" => "rag_bear",
+        "花卉与绿植" | "花盆与花器" | "植物" if has(&["hanging", "吊", "悬"]) => {
+            "vine"
+        }
+        "花卉与绿植" | "花盆与花器" | "植物" if !has(&["wall", "vine", "grass block"]) => {
+            "flowers"
+        }
+        "乐器" if has(&["piano", "钢琴"]) && !has(&["bench", "seat", "chair"]) => {
+            "upright_piano"
+        }
+        "乐器" if has(&["guitar", "lute", "吉他"]) => "wall_lute",
+        "书籍与纸品" if has(&["book", "书"]) && !has(&["shelf", "case", "wall", "stand"]) => {
+            "book_stack"
+        }
+        "挂画与墙饰" | "墙面陈设"
+            if has(&[
+                "photo",
+                "portrait",
+                "artwork",
+                "poster",
+                "canvas",
+                "wall decor",
+                "挂画",
+            ]) =>
+        {
+            "picture"
+        }
+        "玩具与模型" if has(&["toy", "玩具"]) => "toy_train",
+        "餐厨小品" | "厨房与食物" | "餐具与厨具" | "食物与饮品" if has(&["bottle", "瓶"]) => {
+            "bottles"
+        }
+        "餐厨小品" | "厨房与食物" | "餐具与厨具" | "食物与饮品"
+            if has(&["cup", "mug", "coffee", "tea", "杯", "茶"]) =>
+        {
+            "tea_duo"
+        }
+        "餐厨小品" | "厨房与食物" | "餐具与厨具" | "食物与饮品"
+            if has(&["plate", "bowl", "dish", "盘", "碗"]) =>
+        {
+            "supper_plate"
+        }
+        "书写与纸品" if has(&["pen", "pencil", "paper", "笔", "纸"]) => "writing",
+        // A localized title need not contain an English keyword. These
+        // fallbacks use the signed-off category pair, not any model parts.
+        "食物与饮品" | "厨房与食物" | "餐厨小品"
+            if matches!(r.group.as_str(), "菜品与饮品" | "糕点与烘焙")
+                && !has(&[
+                    "barrel", "rack", "shelf", "cabinet", "machine", "stand", "lamp", "light",
+                    "crate", "counter", "桶", "架", "柜", "灯",
+                ]) =>
+        {
+            if has(&["drink", "milkshake", "juice", "wine", "饮", "果汁"]) {
+                "tea_duo"
+            } else if r.group == "糕点与烘焙" {
+                "bread_board"
+            } else {
+                "supper_plate"
+            }
+        }
+        "玩具与模型"
+            if r.group == "积木与微缩模型" && !has(&["shelf", "rack", "wall", "lamp", "light"]) =>
+        {
+            "toy_train"
+        }
+        "书写与纸品"
+            if r.group == "文具与信件" && !has(&["mailbox", "box", "shelf", "wall", "rack"]) =>
+        {
+            "writing"
+        }
+        _ => return None,
+    })
+}
+// IF 0.5.0 reads absent SizeX/Y/Z with a default of one. Do not infer
+// any part of the occupancy from vertices, poses, textures or animations.
+pub(crate) fn normalize_header(f: &mut Fields) {
+    for k in ["SizeX", "SizeY", "SizeZ"] {
+        f.entry(k.into()).or_insert(V::Int(1));
+    }
+    f.entry("LightLevel".into()).or_insert(V::Int(0));
+}
+fn occupied_size(f: &Fields) -> Res<[i32; 3]> {
+    let mut dims = [1; 3];
+    for (i, k) in ["SizeX", "SizeY", "SizeZ"].iter().enumerate() {
+        if f.contains_key(*k) {
+            dims[i] = integer(f, k)?
+        }
+    }
+    // FurnitureProxyBlock.OFFSET_X/Y/Z are integer properties 0..=3.
+    if dims.iter().any(|v| !(1..=4).contains(v)) {
+        return Err(format!("unsupported proxy dimensions {dims:?}"));
+    }
+    Ok(dims)
+}
+fn dependency_names(f: &Fields) -> Res<BTreeSet<String>> {
+    let Some(raw) = f.get("Dependencies") else {
+        return Ok(BTreeSet::new());
+    };
+    let mut deps = BTreeSet::new();
+    for v in raw.as_list().ok_or("malformed dependency list")? {
+        let id = v.as_str().ok_or("invalid dependency declaration")?;
+        if !matches!(
+            id,
+            "minecraft" | "vanilla" | "immersive_furniture" | "fabric"
+        ) {
+            deps.insert(id.to_owned());
+        }
+    }
+    Ok(deps)
+}
+fn require_target(f: &Fields, d: &Design) -> Res<()> {
+    let missing = dependency_names(f)?
+        .into_iter()
+        .filter(|name| !d.quality.as_ref().is_some_and(|q| q.mods.contains(name)))
+        .collect::<Vec<_>>();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("undeclared target mods: {}", missing.join(", ")))
+    }
+}
+fn role(pin: &Pin, row: Option<&Row>, size: [i32; 3]) -> Res<&'static str> {
+    let mut slot = match row {
+        Some(r) => catalog_role(r),
+        None => classify(&pin.title, ""),
+    }
+    .ok_or("no verified role adapter for this type")?;
+    let tag = |s: &str| row.is_some_and(|r| r.tags.iter().any(|t| t == s));
+    if slot == "plant" && size == [1, 1, 1] {
+        slot = "flowers";
+    }
+    if slot == "flowers" && size[1] > 1 {
+        slot = "plant";
+    }
+    if slot == "fridge" && size[0] == 2 {
+        slot = "french_fridge";
+    }
+    if slot == "wc" && size[1] == 1 {
+        slot = "compact_wc";
+    }
+    if slot == "bed" && size[0] == 2 {
+        slot = "single_bed";
+    }
+    if slot == "sofa" && size[0] == 4 {
+        slot = "settee";
+    }
+    if row.is_some_and(|r| {
+        r.tags
+            .iter()
+            .any(|t| t.ends_with("_wool") || t.ends_with("_carpet"))
+    }) {
+        slot = match slot {
+            "willow" => "linen_chair",
+            "armchair" => "linen_armchair",
+            "sofa" => "linen_sofa",
+            "settee" => "linen_settee",
+            k => k,
+        };
+    }
+    if crate::decor::accent(slot) {
+        let meta = row
+            .filter(|r| r.confidence >= 60)
+            .ok_or("low_confidence: decoration needs a matching catalog entry rated at least 60")?;
+        if !matches!(
+            meta.decor_role.as_str(),
+            "装饰陈设" | "功能兼装饰" | "装饰待复核"
+        ) || !tag("装饰")
+        {
+            return Err("decor_role_mismatch: inspect in studio".into());
+        }
+    }
+    let reference = crate::media::bundled(slot)?;
+    let family = scenes::family(slot);
+    if matches!(family, "bed" | "seating" | "sofa" | "armchair" | "settee") {
+        if !tag(if family == "bed" {
+            "can_sleep"
+        } else {
+            "can_sit"
+        }) {
+            return Err("catalog does not confirm required interaction".into());
+        }
+        if family == "bed" && size != reference.size {
+            return Err("bed footprint does not fit sleeping cluster".into());
+        }
+    }
+    match reference.layer.as_str() {
+        "tabletop" if size != [1, 1, 1] => return Err("tabletop must fit one support cell".into()),
+        "wall" if size[2] != 1 => return Err("wall item needs one cell of depth".into()),
+        "ceiling" if size[1] != 1 => return Err("single ceiling mounting layer required".into()),
+        "floor" if family == "seating" && (size[0] != 1 || size[2] != 1) => {
+            return Err("chair needs one seating cell".into());
+        }
+        "floor" if slot == "hearth" && (size[0] != 2 || size[2] != 1) => {
+            return Err("fireplace wall footprint mismatch".into());
+        }
+        _ => {}
+    }
+    Ok(slot)
+}
+// This is an export for Dot, not an admission predicate. Part fields are
+// optional, including native sheets, emitters and future model formats.
+fn visual_details(f: &Fields) -> (Vec<Value>, Vec<Value>, BTreeSet<String>) {
+    let (mut boxes, mut poses, mut materials) = (vec![], vec![], BTreeSet::new());
+    for obj in f
+        .get("Elements")
+        .and_then(V::as_list)
+        .into_iter()
+        .flatten()
+        .filter_map(V::as_compound)
+    {
+        let kind = obj.get("Type").and_then(V::as_str);
+        if !matches!(kind, Some("element" | "player_pose" | "sprite")) {
+            continue;
+        }
+        let (Ok(a), Ok(b)) = (vector(obj, "From"), vector(obj, "To")) else {
+            continue;
+        };
+        if kind == Some("player_pose") {
+            poses.push(json!({"from":a,"to":b}));
+            continue;
+        }
+        let mat = obj.get("Material").and_then(V::as_compound);
+        let field = |k: &str| mat.and_then(|m| m.get(k)).and_then(V::as_str);
+        let source = field("Source");
+        if let Some(s) = source {
+            materials.insert(s.to_owned());
+        }
+        boxes.push(json!({"kind":kind,"from":a,"to":b,"axis":obj.get("Axis").and_then(V::as_str).unwrap_or("y"),
+            "rotation":safe_number(obj.get("Rotation"),0.).ok(),"pivot":std::array::from_fn::<_,3,_>(|i|(a[i]+b[i])*0.5),
+            "material":source,"color":obj.get("Color").and_then(V::as_i32).unwrap_or(-1),
+            "wrap":field("Wrap"),"texture_axis":field("Axis"),"transparency":field("Transparency")}));
+    }
+    (boxes, poses, materials)
+}
+fn native_asset(pin: &Pin, f: &Fields, layer: &str) -> Res<Asset> {
     let content = identity(pin, f)?;
     let name = f
         .get("Name")
         .and_then(V::as_str)
         .filter(|v| v.len() <= 512 && !v.chars().any(char::is_control))
         .ok_or("invalid native name")?;
-    let size = [
-        integer(f, "SizeX")?,
-        integer(f, "SizeY")?,
-        integer(f, "SizeZ")?,
-    ];
-    if !size.iter().all(|n| (1..=6).contains(n)) || size[0] * size[1] * size[2] > 32 {
-        return Err("outside supported proxy dimensions".into());
-    }
-    if integer(f, "LightLevel")? != 0
-        || [
-            "ToggleWithRightClick",
-            "ToggleLight",
-            "Animated",
-            "Power",
-            "Redstone",
-        ]
-        .iter()
-        .any(|k| f.contains_key(*k) && integer(f, k) != Ok(0))
-        || ["Dependencies", "Sources", "Items", "Animations"]
-            .iter()
-            .any(|k| {
-                f.get(*k)
-                    .is_some_and(|v| v.as_list().is_none_or(|x| !x.is_empty()))
-            })
-    {
-        return Err("requires external sources, animation, interaction, or a light budget".into());
-    }
-    let parts = f
-        .get("Elements")
-        .and_then(V::as_list)
-        .filter(|v| !v.is_empty() && v.len() <= 512)
-        .ok_or("unsupported element count")?;
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    let mut materials = BTreeSet::new();
-    let mut poses = vec![];
-    let mut boxes = vec![];
-    for part in parts {
-        let part = part.as_compound().ok_or("expected compound element")?;
-        let a = vector(part, "From")?;
-        let b = vector(part, "To")?;
-        if (0..3).any(|i| a[i] < 0.0 || b[i] < a[i] || b[i] > f64::from(16 * size[i])) {
-            return Err("overhang or inverted geometry".into());
-        }
-        if safe_number(part.get("Rotation"), 0.)? != 0.
-            || safe_number(part.get("Emission"), 0.)? != 0.
-            || [
-                "Animation",
-                "Animations",
-                "Command",
-                "Script",
-                "Item",
-                "Particle",
-                "Sound",
-            ]
-            .iter()
-            .any(|k| part.contains_key(*k))
-        {
-            return Err("rotated, emissive or dynamic element needs manual inspection".into());
-        }
-        match part.get("Type").and_then(V::as_str) {
-            Some("player_pose") => {
-                poses.push(json!({"from":a,"to":b}));
-                continue;
-            }
-            Some("element") => {}
-            _ => return Err("unknown furniture element type".into()),
-        }
-        if (0..3).any(|i| b[i] <= a[i]) {
-            return Err("degenerate solid element".into());
-        }
-        let mat = part
-            .get("Material")
-            .and_then(V::as_compound)
-            .ok_or("missing material")?;
-        let source = mat
-            .get("Source")
-            .and_then(V::as_str)
-            .ok_or("missing material source")?;
-        let path = source
-            .strip_prefix("minecraft:")
-            .ok_or("non-vanilla texture dependency")?;
-        if path.is_empty()
-            || path.len() > 100
-            || !path
-                .bytes()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
-            || matches!(path, "air" | "void_air" | "barrier" | "structure_void")
-        {
-            return Err("unknown or invisible material".into());
-        }
-        materials.insert(source.to_string());
-        let axis = part.get("Axis").and_then(V::as_str).unwrap_or("y");
-        if !matches!(axis, "x" | "y" | "z" | "X" | "Y" | "Z") {
-            return Err("unsupported element axis".into());
-        }
-        let color = part.get("Color").and_then(V::as_i32).unwrap_or(-1);
-        boxes.push(json!({"from":a,"to":b,"axis":axis,"rotation":0,"material":source,"color":color,
-            "wrap":mat.get("Wrap").and_then(V::as_str),"texture_axis":mat.get("Axis").and_then(V::as_str),"transparency":mat.get("Transparency").and_then(V::as_str)}));
-        for i in 0..3 {
-            min[i] = min[i].min(a[i]);
-            max[i] = max[i].max(b[i]);
-        }
-    }
-    if boxes.is_empty() {
-        return Err("no visible geometry".into());
-    }
-    let mut slot = classify(&pin.title, row.map_or("", |x| x.group.as_str()))
-        .ok_or("no verified role adapter for this type")?;
-    if slot == "plant" && size == [1, 1, 1] {
-        slot = "flowers";
-    }
-    if slot == "flowers" && size == [1, 2, 1] {
-        slot = "plant";
-    }
-    let soft = materials
-        .iter()
-        .any(|s| s.ends_with("_wool") || s.ends_with("_carpet"));
-    if soft {
-        slot = match slot {
-            "willow" => "linen_chair",
-            "armchair" => "linen_armchair",
-            "sofa" => "linen_sofa",
-            k => k,
-        };
-    }
-    let ref_model = crate::media::bundled(slot)?;
-    let layer = ref_model.layer.as_str();
-    let height = max[1].ceil() as i32;
-    let surface = ((max[0] - min[0]) * (max[2] - min[2])).ceil() as u32;
-    let sitting = matches!(
-        slot,
-        "willow" | "linen_chair" | "armchair" | "linen_armchair" | "sofa" | "linen_sofa"
-    );
-    if sitting == poses.is_empty() || (sitting && poses.len() > size[0] as usize) {
-        return Err("seat and player pose do not match".into());
-    }
-    if slot == "bed" && (size != ref_model.size || !soft) {
-        return Err("bed footprint or bedding mismatch".into());
-    }
-    if layer == "floor" && (min[1] > 0.01 || height < 12 || surface < 90) {
-        return Err("floor piece lacks feet or full-size geometry".into());
-    }
-    if matches!(slot, "willow" | "linen_chair") && (size != [1, 2, 1] || height < 17) {
-        return Err("not an upright single chair".into());
-    }
-    if matches!(
-        slot,
-        "linen_sofa" | "sofa" | "linen_armchair" | "armchair" | "hearth" | "aquarium"
-    ) && size != ref_model.size
-    {
-        return Err("anchor dimensions do not fit".into());
-    }
-    if matches!(slot, "plant" | "books")
-        && (size[0] > 2 || size[2] != 1 || size[1] != 2 || height < 17)
-    {
-        return Err("unsupported mid-height footprint".into());
-    }
-    if layer == "wall" && (size[2] != 1 || size[0] > 4 || size[1] > 2 || max[2] < 15.99) {
-        return Err("wall kit does not meet its backing".into());
-    }
-    if layer == "ceiling" && (size != [1, 1, 1] || max[1] < 15.99) {
-        return Err("unsupported ceiling kit".into());
-    }
-    if layer == "tabletop" && (size != [1, 1, 1] || min[1] > 0.01 || surface > 307 || height == 0) {
-        return Err("unsupported tabletop geometry".into());
-    }
-    if layer == "tabletop"
-        && (scenes::feature(slot).is_some() || scenes::family(slot) == "flowers")
-        && surface > 153
-    {
-        return Err("single display would leave less than 40% clear".into());
+    let size = occupied_size(f)?;
+    let light = integer(f, "LightLevel")?;
+    if !(0..=15).contains(&light) {
+        return Err("invalid block light level".into());
     }
     let bounds = [0, 0, 0, size[0] - 1, size[1] - 1, size[2] - 1];
-    let asset = Asset {
+    Ok(Asset {
         name: name.into(),
         content,
         size,
         bounds,
-        height_px: height,
-        surface_px2: if layer == "tabletop" { surface } else { 0 },
-        light: 0,
+        height_px: 16 * size[1],
+        surface_px2: if layer == "tabletop" {
+            (256 * size[0] * size[2]) as u32
+        } else {
+            0
+        },
+        light,
         key: pin.sha256.clone(),
         sha256: pin.sha256.clone(),
         layer: layer.to_owned(),
         lift: 8,
         origin: "immersive-library".into(),
         table_on_rug: false,
-    };
+    })
+}
+fn inspect(pin: &Pin, f: &Fields, row: Option<&Row>) -> Res<Model> {
+    let size = occupied_size(f)?;
+    let slot = role(pin, row, size)?;
+    let layer = &crate::media::bundled(slot)?.layer;
+    let asset = native_asset(pin, f, layer)?;
+    let (name, content, light, bounds) = (&asset.name, asset.content, asset.light, asset.bounds);
+    let (boxes, poses, materials) = visual_details(f);
+    let min = [0; 3];
+    let max = size.map(|n| 16 * n);
     let mut styles = row.map(|r| r.styles.clone()).unwrap_or_default();
     let woody = materials
         .iter()
@@ -908,7 +1073,7 @@ fn inspect(pin: &Pin, f: &Fields, row: Option<&Row>) -> Res<Model> {
         }
     }
     let render = json!({"pin":pin,"native_name":name,"native_content_id":content,"role":slot,"layer":layer,
-        "size":size,"geometry_bounds_px":[min,max],"collision_policy":"reserve_full_proxy_volume","proxy_bounds":bounds,
+        "size":size,"geometry_bounds_px":[min,max],"collision_policy":"reserve_full_proxy_volume","occupancy":"declared_blocks","light_level":light,"required_mods":dependency_names(f)?,"proxy_bounds":bounds,
         "basis":{"pixels_per_block":16,"front":"north","rotation_y_degrees":[0,90,180,270],"sub_offset":[8,8,8]},
         "materials":materials,"player_poses":poses,"boxes":boxes,"styles":styles,"warmth":warmth,
         "scenes":scenes::tags(slot)["preferred"],"category":row.map(|r|&r.category),"group":row.map(|r|&r.group)});
@@ -982,6 +1147,13 @@ fn bind_targets(items: &[Fixed], rooms: &[layout::Room], s: &Shell, d: &Design) 
             .as_ref()
             .is_some_and(|q| q.mods.contains("pokeblocks"))
             && crate::aesthetic::doll_room(&d.building_type, &room.kind, &z.kind);
+        if scenes::family(key) == "bed"
+            && d.furniture_preferences
+                .explicit_bed_size(z)
+                .is_some_and(|size| Some(size) != crate::bedside::Size::of(key))
+        {
+            return Err(why("fixed bed conflicts with bed_sizes"));
+        }
         if !scenes::allows(&room.kind, &z.kind, key)
             || (cozy && matches!(m.slot, "armchair" | "sofa" | "bed"))
             || (!cozy && matches!(m.slot, "linen_chair" | "linen_armchair" | "linen_sofa"))
@@ -1000,7 +1172,7 @@ fn bind_targets(items: &[Fixed], rooms: &[layout::Room], s: &Shell, d: &Design) 
                 || !s.clearance(p)
                 || !occupied.insert(p)
                 || intent.windows.contains(&p)
-                || crate::style::reserve_windows(s, p)
+                || crate::style::beside_door(s, p)
             {
                 return Err(why(
                     "fixed placement conflicts with shell, window or another fixed model",
@@ -1137,6 +1309,8 @@ fn available(slot: &str, rooms: &[layout::Room], d: &Design) -> bool {
                 .is_some_and(|q| q.mods.contains("pokeblocks"))
                 && crate::aesthetic::doll_room(&d.building_type, &r.kind, &z.kind);
             scenes::allows(&r.kind, &z.kind, slot)
+                && crate::decor::tier(&z.kind, slot, crate::style::neutral(&d.building_type))
+                    != "forbidden"
                 && scenes::prefers(&z.kind, slot)
                 && scenes::eligible_feature(slot, warm, plush)
                 && (scenes::feature(slot).is_none() || r.zones[0].id == z.id)
@@ -1165,29 +1339,32 @@ fn shortlist(rows: &[Row], rooms: &[layout::Room], d: &Design, p: &Policy) -> Re
         })
         .collect::<BTreeSet<_>>();
     for row in rows {
-        if p.ids.contains(&row.id)
-            || row.confidence == 0
-            || row.tags.iter().any(|s| {
-                matches!(
-                    s.as_str(),
-                    "has_modded_textures"
-                        | "has_dependencies"
-                        | "is_light_source"
-                        | "has_animations"
-                )
-            })
-        {
+        if p.ids.contains(&row.id) || row.confidence == 0 {
             continue;
         }
-        let Some(slot) = classify(&row.name, &row.group) else {
+        let Some(slot) = catalog_role(row) else {
             continue;
         };
-        if !*roles
-            .entry(slot)
-            .or_insert_with(|| available(slot, rooms, d))
-        {
+        if row.confidence < 60 && crate::decor::accent(slot) {
             continue;
         }
+        // Textiles and the final size may refine the role after download.
+        // Do not prune the upholstered or compact variants before that.
+        let variants: &[&str] = match slot {
+            "sofa" => &["sofa", "linen_sofa", "settee", "linen_settee"],
+            "armchair" => &["armchair", "linen_armchair"],
+            "willow" => &["willow", "linen_chair"],
+            "plant" | "flowers" => &["plant", "flowers"],
+            "bed" => &["bed", "single_bed"],
+            _ => std::slice::from_ref(&slot),
+        };
+        let Some(slot) = variants
+            .iter()
+            .copied()
+            .find(|&s| *roles.entry(s).or_insert_with(|| available(s, rooms, d)))
+        else {
+            continue;
+        };
         let cached = ids.join(format!("{}.json", row.id)).is_file();
         let jitter = scenes::rank(d.layout_seed, &row.id.to_string()) % 55;
         let score = zones
@@ -1197,6 +1374,11 @@ fn shortlist(rows: &[Row], rooms: &[layout::Room], d: &Design, p: &Policy) -> Re
                 3 * u64::from(row.styles.get(style).copied().unwrap_or(45))
                     + u64::from(row.scenes.get(*theme).copied().unwrap_or(45))
                     + u64::from(row.decor) / 3
+                    + if row.decor_role == "装饰陈设" {
+                        18
+                    } else {
+                        0
+                    }
                     + u64::from(row.confidence) / 3
                     + jitter
             })
@@ -1241,7 +1423,6 @@ fn select(
     let pins_dir = root()?.join("ids");
     let mut failures = 0;
     let started = std::time::Instant::now();
-    let mut bytes = 0;
     let mut hashes = BTreeSet::new();
     for id in shortlist(rows, rooms, d, p)? {
         if lock.pins.len() >= p.max_candidates || attempts >= 64 {
@@ -1265,6 +1446,7 @@ fn select(
             if !explicit && row.is_none() {
                 return Err("changed public title or version".into());
             }
+            require_target(&fields, d)?;
             let m = inspect(&pin, &fields, row)?;
             if !available(m.slot, rooms, d) {
                 return Err("no suitable zone in this job".into());
@@ -1272,11 +1454,6 @@ fn select(
             if !hashes.insert(pin.sha256.clone()) {
                 return Err("duplicate model content".into());
             }
-            let size = serde_json::to_vec(&m.render).map_err(io)?.len();
-            if bytes + size > 5 << 20 {
-                return Err("render plan budget reached".into());
-            }
-            bytes += size;
             Ok(pin)
         });
         match result {
@@ -1294,6 +1471,16 @@ fn select(
         }
     }
     Ok(lock)
+}
+fn limit_preview(render: &mut Value, limit: usize) -> Res<()> {
+    if serde_json::to_vec(render).map_err(io)?.len() > limit {
+        let record = render.as_object_mut().ok_or("missing preview metadata")?;
+        for name in ["boxes", "materials", "player_poses"] {
+            record.insert(name.to_string(), json!([]));
+        }
+        record.insert("detail_source".into(), json!("pinned_nbt"));
+    }
+    Ok(())
 }
 pub fn prepare(
     job: &Path,
@@ -1329,21 +1516,25 @@ pub fn prepare(
     require_pins(&p.fixed, &lock)?;
     let mut active = BTreeMap::new();
     let mut seen = BTreeSet::new();
-    let mut bytes = 0;
+    // Cap only the handoff. The original NBT and the underlying lock are
+    // never reduced or rejected because a preview has too many vertices.
+    let per_preview = ((5 << 20) - 4096) / lock.pins.len().max(1);
     for pin in &lock.pins {
         let explicit = p.ids.contains(&pin.id);
         let row = lookup(&rows, pin);
         if (!explicit && (p.mode == "ids" || row.is_none())) || !seen.insert(pin.sha256.clone()) {
             return Err("unexpected or duplicate model pin".into());
         }
-        let mut m = inspect(pin, &restore(pin)?, row)?;
+        let fields = restore(pin)?;
+        require_target(&fields, d)?;
+        let mut m = inspect(pin, &fields, row)?;
         if !available(m.slot, &rooms, d) {
             return Err("inapplicable library model".into());
         }
         m.explicit = explicit;
-        bytes += serde_json::to_vec(&m.render).map_err(io)?.len();
-        if bytes > 5 << 20 || active.insert(format!("community_{}", pin.id), m).is_some() {
-            return Err("excess or duplicate community geometry".into());
+        limit_preview(&mut m.render, per_preview)?;
+        if active.insert(format!("community_{}", pin.id), m).is_some() {
+            return Err("duplicate community ID".into());
         }
     }
     if !active.is_empty() {
@@ -1395,12 +1586,19 @@ pub fn placements(result: &Path) -> Res<Value> {
                 effective.entry(material_key.clone())
             {
                 let applied = crate::aesthetic::recolor(m.asset.fields()?, &meta["palette"])?;
-                let materials = applied["Elements"]
-                    .as_list()
-                    .ok_or("missing material elements")?
-                    .iter()
+                let materials = applied
+                    .get("Elements")
+                    .and_then(V::as_list)
+                    .into_iter()
+                    .flatten()
                     .filter_map(V::as_compound)
-                    .filter(|p| p.get("Type").and_then(V::as_str) == Some("element"))
+                    .filter(|p| {
+                        matches!(
+                            p.get("Type").and_then(V::as_str),
+                            Some("element" | "sprite")
+                        ) && vector(p, "From").is_ok()
+                            && vector(p, "To").is_ok()
+                    })
                     .map(|p| {
                         p.get("Material")
                             .and_then(V::as_compound)
@@ -1460,5 +1658,142 @@ mod tests {
         f.insert("ContentID".into(), V::Int(-1));
         assert_eq!(identity(&pin, &f), Ok(-1));
         assert!(inspect(&pin, &f, None).is_err());
+    }
+    fn sample() -> (Pin, Row, Fields) {
+        let pin = Pin {
+            id: 1,
+            version: 1,
+            title: "Upright Piano".into(),
+            sha256: "0".repeat(64),
+        };
+        let row = Row {
+            id: 1,
+            version: 1,
+            name: pin.title.clone(),
+            tags: vec!["装饰".into()],
+            category: "乐器".into(),
+            group: "乐器与琴架".into(),
+            area: String::new(),
+            styles: BTreeMap::new(),
+            scenes: BTreeMap::new(),
+            warmth: 60,
+            decor: 75,
+            confidence: 81,
+            decor_role: "装饰陈设".into(),
+        };
+        let f = Fields::from([
+            ("ContentID".into(), V::Int(-1)),
+            ("Name".into(), V::String(pin.title.clone())),
+            ("LightLevel".into(), V::Int(9)),
+            ("SizeX".into(), V::Int(3)),
+            ("SizeY".into(), V::Int(2)),
+            ("SizeZ".into(), V::Int(1)),
+        ]);
+        (pin, row, f)
+    }
+    #[test]
+    fn missing_or_opaque_parts_leave_native_payload_and_occupancy_intact() {
+        let (pin, row, mut f) = sample();
+        for opaque in [None, Some(V::String("extension".into()))] {
+            if let Some(value) = opaque {
+                f.insert("Elements".into(), value);
+            }
+            let model = inspect(&pin, &f, Some(&row)).unwrap();
+            assert_eq!(model.asset.volume([0; 3], 1).len(), 6);
+            assert_eq!(crate::aesthetic::recolor(f.clone(), &json!({})).unwrap(), f);
+            assert_eq!(model.render["boxes"], json!([]));
+        }
+    }
+    #[test]
+    fn any_internal_shape_has_identical_declared_occupancy() {
+        let (pin, row, mut f) = sample();
+        let vec3 = |x, y, z| V::List(5, vec![V::Float(x), V::Float(y), V::Float(z)]);
+        for (kind, angle, count) in [
+            ("element", 22.5, 1),
+            ("player_pose", 135., 1),
+            ("sprite", 13., 513),
+            ("particle_emitter", -35., 1),
+            ("sound_emitter", -270., 1),
+            ("future_type", 1., 1),
+            ("element", 0., 0),
+        ] {
+            let part = V::Compound(Fields::from([
+                ("Type".into(), V::String(kind.into())),
+                ("From".into(), vec3(-2., 1., 3.)),
+                ("To".into(), vec3(50., 1., 3.)),
+                ("Rotation".into(), V::Float(angle)),
+                ("Emission".into(), V::Byte(5)),
+            ]));
+            f.insert("Elements".into(), V::List(10, vec![part; count]));
+            let m = inspect(&pin, &f, Some(&row)).unwrap();
+            assert_eq!(m.asset.size, [3, 2, 1]);
+            for n in 0..4 {
+                let p = [4, 1, 5];
+                let blocks = m.asset.blocks(p, n);
+                let cells = m.asset.volume(p, n);
+                assert!(blocks[0].1.contains("light=9]"));
+                assert_eq!(cells.len(), 6);
+                assert_eq!(cells, blocks.iter().map(|b| b.0).collect());
+                let x: BTreeSet<_> = cells.iter().map(|p| p[0]).collect();
+                let z: BTreeSet<_> = cells.iter().map(|p| p[2]).collect();
+                assert_eq!((x.len(), z.len()), if n % 2 == 0 { (3, 1) } else { (1, 3) });
+            }
+        }
+    }
+    #[test]
+    fn localized_dishes_use_catalog_context_and_require_a_table() {
+        let (mut p, mut r, _) = sample();
+        p.title = "Alitas 🍗".into();
+        r.name = p.title.clone();
+        r.category = "食物与饮品".into();
+        r.group = "菜品与饮品".into();
+        let slot = role(&p, Some(&r), [1, 1, 1]).unwrap();
+        assert_eq!(slot, "supper_plate");
+        assert!(scenes::supports(slot, "table"));
+        assert!(!scenes::allows("bedroom", "sleep", slot));
+        assert!(role(&p, Some(&r), [2, 1, 1]).is_err());
+        r.name = "Wine Barrel".into();
+        assert!(catalog_role(&r).is_none());
+    }
+    #[test]
+    fn header_limits_follow_native_proxy_properties() {
+        let (pin, _, mut f) = sample();
+        for k in ["SizeX", "SizeY", "SizeZ"] {
+            f.insert(k.into(), V::Int(4));
+        }
+        let a = native_asset(&pin, &f, "floor").unwrap();
+        assert_eq!(a.blocks([0; 3], 1).len(), 64);
+        for n in [0, -1, 5, i32::MAX] {
+            f.insert("SizeX".into(), V::Int(n));
+            assert!(occupied_size(&f).is_err())
+        }
+        f.remove("SizeX");
+        normalize_header(&mut f);
+        assert_eq!(occupied_size(&f).unwrap(), [1, 4, 4]);
+    }
+    #[test]
+    fn preview_budget_keeps_the_pin_and_never_trims_the_model() {
+        let (pin, _, _) = sample();
+        let mut v = json!({"pin":pin,"boxes":vec![0;2000],"role":"upright_piano"});
+        limit_preview(&mut v, 500).unwrap();
+        assert_eq!(v["pin"], json!(pin));
+        assert_eq!(v["detail_source"], "pinned_nbt");
+        assert_eq!(v["boxes"], json!([]));
+    }
+    #[test]
+    fn dependency_is_a_target_check_not_a_shape_veto() {
+        let (pin, row, mut f) = sample();
+        f.insert(
+            "Dependencies".into(),
+            V::List(8, vec![V::String("example".into())]),
+        );
+        assert!(inspect(&pin, &f, Some(&row)).is_ok());
+        let mut d = Design::default();
+        assert!(require_target(&f, &d).is_err());
+        d.quality = Some(crate::style::Quality {
+            entry: [0; 3],
+            mods: BTreeSet::from(["example".to_owned()]),
+        });
+        assert!(require_target(&f, &d).is_ok());
     }
 }

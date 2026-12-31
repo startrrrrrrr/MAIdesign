@@ -124,7 +124,7 @@ NATIVE = """
 糕点与烘焙 bread_board tea_duo toast_setting baking_set
 水果与食材 market_crate fruit_bowl
 菜品与饮品 rice_setting supper_plate
-调味品与瓶罐 spice_jars spice_wall bottles herb_pots
+调味品与瓶罐 spice_jars spice_wall bottles herb_pots chive_crock mint_bowl
 厨具与挂杆 kitchen_rail chop_board utensil_pot tea_towels
 花器与插花 bloom_dish flowers bud_vase
 悬吊与藤蔓 vine flower_hanger fern_basket pearl_vine
@@ -137,9 +137,9 @@ NATIVE = """
 画作与墙饰 picture art_print gallery keepsake_shelf
 钟表与计时 clock
 衣帽与挂钩 robe_hooks
-展示架与收纳 blue_drawers cane_cabinet ceramic_tower console endtable larder louvre_wardrobe nightstand sideboard tower wardrobe basket
+展示架与收纳 blue_drawers cane_cabinet ceramic_tower console endtable larder louvre_wardrobe nightstand nightstand_opal nightstand_books sideboard tower wardrobe basket
 餐厨设备 oven enamel_range french_fridge fridge icebox island
-桌椅与床榻 armchair bed chair coffee coffee_compact cloud linen_armchair linen_chair linen_sofa linen_settee quilt_bed reed settee sofa table willow
+桌椅与床榻 armchair bed single_bed chair coffee coffee_compact cloud linen_armchair linen_chair linen_sofa linen_settee quilt_bed reed settee sofa table willow
 影音与数码 tv
 门窗细部 lattice_door oak_door
 卫浴与洗衣设备 alcove_shower bath_tub basin cedar_tub compact_wc rain_shower shower sink wash_unit wc
@@ -161,9 +161,9 @@ for line in EXTRA.strip().splitlines():
     if group in ("展示架与收纳","餐厨设备","桌椅与床榻","影音与数码","工坊与交通","门窗细部","卫浴与洗衣设备"):
         mixed.add(group)
 native = {k: line.split()[0] for line in NATIVE.strip().splitlines() for k in line.split()[1:]}
-MAIN, DUAL, OLD, UNKNOWN = "陈设候选", "功能兼装饰", "旧标签待核", "未定或结构件"
+MAIN, DUAL, OLD, UNKNOWN, FUNCTION = "装饰陈设", "功能兼装饰", "装饰待复核", "待核实", "功能或结构"
 BUNDLE, LOCAL, PUBLIC = "随包可选", "本地参考", "公开目录参考"
-fields = "来源 标识 名称 归类 细分 推荐区域 位置建议 依据 原分类 原装饰分 原标签 推荐风格".split()
+fields = "来源 标识 名称 归类 细分 推荐区域 位置建议 依据 原分类 原装饰分 检索标签 推荐风格".split()
 
 
 def read(p):
@@ -205,6 +205,29 @@ def classify(item):
     return None, "待核实"
 
 
+def annotate(row):
+    # Preserve the original score and all source tags. A secondary role is
+    # searchable even when the legacy style profile missed its decor score.
+    group, category = row["group"], row["category"]
+    if category in ("测试或未命名", "构件或模型部件"):
+        kind = "待核实"
+    elif group in mixed:
+        kind = "功能兼装饰" if row["decor"] or category not in {
+            "坐便", "洗浴", "冷藏", "冷藏设备", "洗衣设备", "水槽与洗面", "烹饪",
+            "围护与扶手", "围护与栏杆", "墙体与门拱", "窗与天窗", "门与门套"
+        } else "功能或结构"
+    elif group in info:
+        kind = "装饰陈设"
+    elif row["decor"]:
+        kind = "装饰待复核"
+    else:
+        kind = "待核实"
+    row["decor_role"] = kind
+    if kind in ("装饰陈设", "功能兼装饰", "装饰待复核"):
+        row["tags"] = list(dict.fromkeys([*row["tags"], "装饰", kind]))
+    return row
+
+
 def entries(data):
     models = read(ROOT / "src/collection.json")
     rules = read(ROOT / "src/scenes.json")
@@ -217,7 +240,7 @@ def entries(data):
     for k, model in models.items():
         r = rules[k]
         yield BUNDLE, k, dict(name=model["name"]+" · "+r["label"], profile=profiles[k],
-            area="、".join(SCENES[t] for t in r["zones"]), category=model["layer"], tags=r.get("on", []))
+            area="、".join(SCENES[t] for t in r["zones"]), category=model["layer"], tags=r.get("on", []), size=model['size'], height=model['height_px'])
     for x in read(data / "本地逐件核对.json"):
         if x["sha256"] not in digests:
             yield LOCAL, x["sha256"][:16], x
@@ -238,12 +261,22 @@ def row(src, key, item):
     if src == BUNDLE:
         area = item["area"]
         where = {"wall":"墙挂","floor":"落地","ceiling":"悬吊","tabletop":"台面","rug":"地面"}.get(item["category"],item["category"])+" · "+where
-    if group:
-        kind = DUAL if group in mixed else MAIN
-    else:
-        kind = OLD if decor else UNKNOWN
+    row_info=annotate(dict(group=group or item["category"],category=item["category"],decor=decor,tags=item.get("tags", [])))
+    kind = row_info["decor_role"]
+    tags = row_info["tags"]
+    if src==BUNDLE and not decor:
+        kind=FUNCTION
+        tags=item.get("tags", [])
+    if src == BUNDLE:
+        w,h,d=item["size"]
+        layer=item["category"]
+        if layer=="floor":
+            scale="大件" if w*d>=2 and (w*h*d>=4 or item["height"]>=24) else "中小件"
+        else:
+            scale={"tabletop":"台面小品","ceiling":"悬吊","rug":"织物","wall":"墙面"}.get(layer,layer)
+        where=f"{scale} · {w}×{h}×{d} 格 · 高 {item['height']} px · "+where
     return [src, key, item["name"], kind, group or item["category"], area, where, basis,
-            item["category"], decor, " ".join(item.get("tags", []))[:500],
+            item["category"], decor, " ".join(tags)[:500],
             " / ".join(sorted(styles, key=styles.get, reverse=True)[:2])]
 
 
@@ -261,8 +294,8 @@ def main():
     intro = " · ".join(f"{k} {v:,}" for k,v in counts.items())
     note = "按本地目录快照、名称及原分类初筛。相同造型可能有多个 ID。参考项未逐件看图，需另核模型、尺寸、授权及支撑。随包可选仍受房间和摆位限制。"
     md = ["# 沉浸家具装饰选材", "", intro, "", note, "",
-          " / ".join(f"{k} {totals[k]:,}" for k in [MAIN,DUAL,OLD,UNKNOWN]), "",
-          "先挑一处主景，再选一到两组能说明生活场景的小物。普通桌椅、厨卫设备单列，不能抵扣装饰验收。目录关键词可能命中零件、变体或同名物。旧装饰分保留原始值，不能作为自动调用依据。", "",
+          " / ".join(f"{k} {totals[k]:,}" for k in [MAIN,DUAL,OLD,UNKNOWN,FUNCTION]), "",
+          "先划板块并安放必需品，再按空间余量选择至多一处主景和有承托的小物。普通桌椅、厨卫设备单列，不能抵扣装饰验收。目录关键词可能命中零件、变体或同名物。旧装饰分保留原始值，不能作为自动调用依据。", "",
           "|类别|候选记录|随包|建议位置|目录原名举例|","|---|---:|---:|---|---|"]
     for k,(scene,place) in info.items():
         subset = [r for r in rows if r[4]==k and r[3] in (MAIN,DUAL)]

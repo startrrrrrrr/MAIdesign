@@ -559,6 +559,31 @@
     ],
     "surface_px2": 100
   },
+  "chive_crock": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 15,
+    "key": "5cecf3d173ed90f7be0a4c93f3b49d1c40932b70a72d2122598acf43f918079e",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Chives in a cream crock",
+    "origin": "studio",
+    "sha256": "5cecf3d173ed90f7be0a4c93f3b49d1c40932b70a72d2122598acf43f918079e",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 49
+  },
   "chop_board": {
     "bounds": [
       0,
@@ -1226,13 +1251,13 @@
     ],
     "content": -1,
     "height_px": 13,
-    "key": "e982a5fca3f8604ad5a95ad2ec8f056b22d76dd079df6ca3bbedbce2a3803e62",
+    "key": "c34476b2add5327b0f566b121b56ab4740dca6ed8cf947988eaea91cfb7d322f",
     "layer": "tabletop",
     "lift": 8,
     "light": 0,
     "name": "Thyme and basil planters",
     "origin": "studio",
-    "sha256": "e982a5fca3f8604ad5a95ad2ec8f056b22d76dd079df6ca3bbedbce2a3803e62",
+    "sha256": "c34476b2add5327b0f566b121b56ab4740dca6ed8cf947988eaea91cfb7d322f",
     "size": [
       1,
       1,
@@ -1724,6 +1749,31 @@
       1
     ]
   },
+  "mint_bowl": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "content": -1,
+    "height_px": 10,
+    "key": "9e1127d1bcc4c2afcabb79ab732d729253229719bfcda4e71cd8444a0116a571",
+    "layer": "tabletop",
+    "lift": 8,
+    "light": 0,
+    "name": "Mint in a low clay bowl",
+    "origin": "studio",
+    "sha256": "9e1127d1bcc4c2afcabb79ab732d729253229719bfcda4e71cd8444a0116a571",
+    "size": [
+      1,
+      1,
+      1
+    ],
+    "surface_px2": 58
+  },
   "mirror": {
     "bounds": [
       0,
@@ -1790,6 +1840,54 @@
     "name": "Maple bedside cabinet",
     "origin": "studio",
     "sha256": "2878649a9f60dca4c60409322d3d6021d7aafc023c7d89d021f0405bf57159e2",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "nightstand_books": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 19,
+    "key": "81c2721df7a48cbe5b6bb128ed4d3c7274a609015c4f964e917aea86a48f8407",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Open bedside drawer with books and a cup",
+    "origin": "studio",
+    "sha256": "81c2721df7a48cbe5b6bb128ed4d3c7274a609015c4f964e917aea86a48f8407",
+    "size": [
+      1,
+      2,
+      1
+    ]
+  },
+  "nightstand_opal": {
+    "bounds": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "content": -1,
+    "height_px": 27,
+    "key": "5d630e9f1e3addd4b5a8e200658cc6d6edf5d5b291808821810e0e35bde7ccdb",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Oak nightstand with opal globe",
+    "origin": "studio",
+    "sha256": "5d630e9f1e3addd4b5a8e200658cc6d6edf5d5b291808821810e0e35bde7ccdb",
     "size": [
       1,
       2,
@@ -2471,6 +2569,30 @@
       2,
       1,
       1
+    ]
+  },
+  "single_bed": {
+    "bounds": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      3
+    ],
+    "content": -1,
+    "height_px": 16,
+    "key": "eca71edad7bd50183b2db2fcc59db0719bce872307faa1ad05dcde9ff684e574",
+    "layer": "floor",
+    "lift": 8,
+    "light": 0,
+    "name": "Oatmeal single bed with flax throw",
+    "origin": "studio",
+    "sha256": "eca71edad7bd50183b2db2fcc59db0719bce872307faa1ad05dcde9ff684e574",
+    "size": [
+      2,
+      1,
+      4
     ]
   },
   "sink": {

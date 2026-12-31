@@ -75,6 +75,8 @@ pub fn meal(theme: &str) -> Option<Setting> {
             high: &[
                 "utensil_pot",
                 "herb_pots",
+                "chive_crock",
+                "mint_bowl",
                 "spice_jars",
                 "kettle",
                 "bottles",
@@ -154,7 +156,7 @@ pub fn meal_audit(theme: &str, items: &[(&str, P, usize)]) -> Res<Vec<Value>> {
 
 pub fn tags(key: &str) -> Value {
     let r = &RULES[crate::library::base(key)];
-    json!({"profile":crate::scoring::profile(key),"feature":r.feature,"label":r.label,"family":family(key),"preferred":r.zones,"restricted_to":r.only,"supports":r.on})
+    json!({"fit":crate::decor::profile(key),"profile":crate::scoring::profile(key),"feature":r.feature,"label":r.label,"family":family(key),"preferred":r.zones,"restricted_to":r.only,"supports":r.on})
 }
 pub fn allows(room: &str, theme: &str, key: &str) -> bool {
     layout::themes(room).is_ok_and(|(a, b)| theme == a || theme == b)
@@ -194,7 +196,7 @@ pub fn required(theme: &str) -> &'static [(&'static str, usize)] {
         "prep" => &[("island", 1), ("larder", 1), ("sideboard", 1)],
         "media" => &[("sofa", 1), ("coffee", 1), ("tv", 1)],
         "conversation" => &[("lounge_seat", 2), ("coffee", 1)],
-        "sleep" => &[("bed", 1), ("nightstand", 2), ("wardrobe", 1)],
+        "sleep" => &[("bed", 1), ("nightstand", 1), ("wardrobe", 1)],
         "wash" => &[("sink", 1), ("shower", 1), ("wc", 1), ("endtable", 1)],
         "laundry" => &[
             ("sink", 1),
@@ -308,7 +310,8 @@ pub fn selection(
     let mut choices = RULES
         .iter().chain(crate::library::entries().map(|(k,m)|(k,&RULES[m.slot])))
         .filter(|(k, _)| {
-            allows(&r.kind, &z.kind, k) && eligible_feature(k,warm,plush) && (feature(k).is_none() || z.id==r.zones[0].id)
+            (family(k)!="bed" || crate::bedside::Size::of(k)==scoring.bed_size)
+                && allows(&r.kind, &z.kind, k) && crate::decor::tier(&z.kind,k,scoring.restrained)!="forbidden" && eligible_feature(k,warm,plush) && (feature(k).is_none() || z.id==r.zones[0].id)
                 && !(z.kind == "sleep"
                     && (r.zones.len() > 1 || z.cells.len() < 56)
                     && (task_chair(k) || *k == "table"))
@@ -336,8 +339,8 @@ pub fn selection(
                 }
         })
         .map(|(k, v)| {
-            json!({"key":k,"rating":scoring.rate(z,k,0),"name":crate::library::label(k,&v.label),"feature":v.feature,"height_px":media::get(k).ok().map(|m|m.height_px),"family":family(k),"preferred":prefers(&z.kind,k),"allowed_supports":models()
-            .filter(|base|supports(k,base)&&allows(&r.kind,&z.kind,base)).collect::<Vec<_>>() })
+            json!({"key":k,"rating":scoring.rate(z,k,0),"name":crate::library::label(k,&v.label),"feature":v.feature,"admission":crate::decor::tier(&z.kind,k,scoring.restrained),"decorative":crate::scoring::decorative(k),"fit":crate::decor::profile(k),"height_px":media::get(k).ok().map(|m|m.height_px),"family":family(k),"preferred":prefers(&z.kind,k),"allowed_supports":models()
+            .filter(|base|crate::decor::carrier(&z.kind,k,base)&&allows(&r.kind,&z.kind,base)).collect::<Vec<_>>() })
         })
         .collect::<Vec<_>>();
     choices.sort_by_key(|v| std::cmp::Reverse(v["rating"]["score_100"].as_u64()));
@@ -346,7 +349,7 @@ pub fn selection(
     } else {
         vec![]
     };
-    json!({"scoring":scoring,"doll_choices":variants,"choices":choices,"required_families":required(&z.kind),"walkable_percent":bounds(&z.kind),"minimum_raised_details":minimum(&z.kind,z.cells.len()),
+    json!({"selection_order":["zone","required_families","free_space","decor"],"max_decor":crate::decor::quota(&z.kind,z.cells.len(),scoring.restrained),"scoring":scoring,"bedside":scoring.bed_size.map(crate::bedside::Size::brief),"doll_choices":variants,"choices":choices,"required_families":required(&z.kind),"walkable_percent":bounds(&z.kind),"minimum_raised_details":minimum(&z.kind,z.cells.len()),
         "doll_target":if plush {doll_target(z.cells.len())} else {0},
         "desk_and_chair_only":r.kind=="bedroom","no_seating":r.kind=="kitchen"})
 }
@@ -367,6 +370,7 @@ pub fn audit(
     z: &Zone,
     ops: &[Value],
     grid: &Grid,
+    reserved: &layout::Cells,
     scoring: &crate::scoring::Context,
 ) -> Res<Value> {
     let mut ratings = vec![];
@@ -423,7 +427,9 @@ pub fn audit(
         } else {
             continue;
         };
-        if !allows(&room.kind, &z.kind, key) {
+        if !allows(&room.kind, &z.kind, key)
+            || crate::decor::tier(&z.kind, key, scoring.restrained) == "forbidden"
+        {
             return Err(format!(
                 "{}: {key} at {p:?} is outside its allowed room or function ({}/{})",
                 z.id, room.kind, z.kind
@@ -440,10 +446,10 @@ pub fn audit(
         };
         let prior = seen.entry(scored).or_default();
         ratings.push(
-            json!({"key":key,"model":scored,"position":p,"rating":scoring.rate(z,scored,*prior)}),
+            json!({"key":key,"model":scored,"position":p,"role":op["metadata"]["role"],"rating":scoring.rate(z,scored,*prior)}),
         );
         *prior += 1;
-        if key == "upright_piano" {
+        if crate::library::base(key) == "upright_piano" {
             let (_, dir) = media::model(op)?;
             if *prior > 1
                 || (0..3).any(|x| {
@@ -462,10 +468,14 @@ pub fn audit(
             fallback.insert(key);
         }
     }
+    crate::decor::validate(z, &native, &ratings, reserved, scoring.restrained)
+        .map_err(|e| format!("{}: {e}", z.id))?;
     let missing = missing(&z.kind, actual.iter().copied());
     if !missing.is_empty() {
         return Err(format!("{}: missing essential families {missing:?}", z.id));
     }
+    let bedside =
+        crate::bedside::audit(&native, scoring.bed_size).map_err(|e| format!("{}: {e}", z.id))?;
     let paired = if room.kind == "bedroom" {
         let dedicated = z.kind == "study";
         if desks.len() != seats.len()
@@ -505,7 +515,7 @@ pub fn audit(
         ));
     }
     Ok(
-        json!({"ratings":ratings,"scoring":scoring,"room_type":room.kind,"theme":z.kind,"required_families":required(&z.kind),"fixtures":fixtures,"off_preference":fallback,"checked":actual.len(),"desk_pair":paired,
-        "meal_compositions":meals,"raised_detail_models":decor,"minimum_raised_details":min}),
+        json!({"ratings":ratings,"scoring":scoring,"room_type":room.kind,"theme":z.kind,"required_families":required(&z.kind),"fixtures":fixtures,"off_preference":fallback,"checked":actual.len(),"desk_pair":paired,"bedside":bedside,
+        "arrangement":crate::decor::report(&z.kind,&native,&ratings,scoring.restrained,z.cells.len()),"meal_compositions":meals,"raised_detail_models":decor,"minimum_raised_details":min}),
     )
 }

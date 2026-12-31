@@ -96,6 +96,52 @@ use crate::io_guard::{
     MAX_NBT_TOTAL_ALLOC_BYTES, MAX_NBT_TOTAL_NODES,
 };
 
+// Java Edition NBT uses DataInput.readUTF. Retain compatibility with tools
+// writing ordinary UTF-8, but never replace a malformed sequence with U+FFFD.
+fn decode_nbt_string(mut bytes: &[u8]) -> Result<String, String> {
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return Ok(s.to_owned());
+    }
+    let mut out = String::with_capacity(bytes.len());
+    while !bytes.is_empty() {
+        match std::str::from_utf8(bytes) {
+            Ok(s) => {
+                out.push_str(s);
+                break;
+            }
+            Err(e) => {
+                let (valid, tail) = bytes.split_at(e.valid_up_to());
+                out.push_str(std::str::from_utf8(valid).map_err(|_| "invalid NBT prefix")?);
+                match tail {
+                    [0xc0, 0x80, rest @ ..] => {
+                        out.push('\0');
+                        bytes = rest;
+                    }
+                    [
+                        0xed,
+                        a @ 0xa0..=0xaf,
+                        b @ 0x80..=0xbf,
+                        0xed,
+                        c @ 0xb0..=0xbf,
+                        d @ 0x80..=0xbf,
+                        rest @ ..,
+                    ] => {
+                        let hi = (u32::from(*a & 15) << 6) | u32::from(*b & 63);
+                        let lo = (u32::from(*c & 15) << 6) | u32::from(*d & 63);
+                        out.push(
+                            char::from_u32(0x10000 + (hi << 10) + lo)
+                                .ok_or("invalid NBT surrogate pair")?,
+                        );
+                        bytes = rest;
+                    }
+                    _ => return Err("Unsupported string encoding, refusing lossy roundtrip".into()),
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub(super) struct NbtCur<'a> {
     data: &'a [u8],
     pos: usize,
@@ -211,9 +257,7 @@ impl<'a> NbtCur<'a> {
             return Err("NBT EOF string".to_string());
         }
         self.charge(1, len.saturating_add(24))?;
-        let s = std::str::from_utf8(&self.data[self.pos..self.pos + len])
-            .map_err(|_| "Unsupported string encoding, refusing lossy roundtrip")?
-            .to_owned();
+        let s = decode_nbt_string(&self.data[self.pos..self.pos + len])?;
         self.pos += len;
         Ok(s)
     }
@@ -354,16 +398,44 @@ pub(super) fn decompress_nbt_auto(raw: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
-pub(super) struct NbtBuf(pub Vec<u8>);
+pub(super) struct NbtBuf(Vec<u8>, bool);
 
 impl NbtBuf {
     pub(super) fn new() -> Self {
-        Self(Vec::with_capacity(4096))
+        Self(Vec::with_capacity(4096), false)
+    }
+    pub(super) fn bytes(&self) -> Result<&[u8], String> {
+        if self.1 {
+            Err("NBT string exceeds 65535 encoded bytes".into())
+        } else {
+            Ok(&self.0)
+        }
     }
     pub(super) fn write_str_raw(&mut self, s: &str) {
-        let b = s.as_bytes();
-        self.0.extend_from_slice(&(b.len() as u16).to_be_bytes());
-        self.0.extend_from_slice(b);
+        let start = self.0.len();
+        self.0.extend_from_slice(&[0, 0]);
+        if s.as_bytes().iter().all(|&v| v != 0 && v < 0xf0) {
+            self.0.extend_from_slice(s.as_bytes());
+        } else {
+            for u in s.encode_utf16() {
+                match u {
+                    1..=0x7f => self.0.push(u as u8),
+                    0..=0x7ff => self
+                        .0
+                        .extend_from_slice(&[0xc0 | (u >> 6) as u8, 0x80 | (u & 63) as u8]),
+                    _ => self.0.extend_from_slice(&[
+                        0xe0 | (u >> 12) as u8,
+                        0x80 | ((u >> 6) & 63) as u8,
+                        0x80 | (u & 63) as u8,
+                    ]),
+                }
+            }
+        }
+        if let Ok(n) = u16::try_from(self.0.len() - start - 2) {
+            self.0[start..start + 2].copy_from_slice(&n.to_be_bytes());
+        } else {
+            self.1 = true;
+        }
     }
     pub(super) fn tag_hdr(&mut self, tag: u8, name: &str) {
         self.0.push(tag);
@@ -527,5 +599,40 @@ pub(super) fn raw_nbt_tag_id(v: &NbtVal) -> u8 {
         NbtVal::Compound(_) => 10,
         NbtVal::IntArray(_) => 11,
         NbtVal::LongArray(_) => 12,
+    }
+}
+
+#[cfg(test)]
+mod modified_utf_tests {
+    use super::*;
+    #[test]
+    fn java_emoji_and_nul_are_lossless() {
+        let bytes = [0, 8, 0xed, 0xa0, 0xbc, 0xed, 0xbd, 0x97, 0xc0, 0x80];
+        let title = "🍗\0";
+        assert_eq!(NbtCur::new(&bytes).str_raw().unwrap(), title);
+        assert_eq!(decode_nbt_string(title.as_bytes()).unwrap(), title);
+        let mut out = NbtBuf::new();
+        out.write_str_raw(title);
+        assert_eq!(out.bytes().unwrap(), bytes);
+        let mut out = NbtBuf::new();
+        out.write_str_raw("台灯 🍗🎻");
+        assert_eq!(
+            NbtCur::new(out.bytes().unwrap()).str_raw().unwrap(),
+            "台灯 🍗🎻"
+        );
+    }
+    #[test]
+    fn reject_malformed_surrogates_and_length_overflow() {
+        for b in [
+            &[0xed, 0xa0, 0x80][..],
+            &[0xed, 0xb0, 0x80],
+            &[0xc0, 0x81],
+            &[0xed, 0xa0, 0x80, 0xed, 0xa0, 0x80],
+        ] {
+            assert!(decode_nbt_string(b).is_err());
+        }
+        let mut out = NbtBuf::new();
+        out.write_str_raw(&"🍗".repeat(10923));
+        assert!(out.bytes().is_err());
     }
 }

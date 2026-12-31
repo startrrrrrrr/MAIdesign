@@ -1,13 +1,16 @@
 mod aesthetic;
 mod atlas;
 mod base;
+mod bedside;
 mod codecs;
 mod contract;
 mod daylight;
+mod decor;
 mod demo;
 mod digest;
 mod dot;
 mod furniture;
+mod geometry;
 mod harness;
 mod io_guard;
 mod layout;
@@ -19,6 +22,7 @@ mod rugs;
 mod scenes;
 mod schem;
 mod scoring;
+mod solid;
 mod space;
 mod style;
 mod view;
@@ -279,6 +283,19 @@ fn apply(s: &Shell, patches: &[(&str, &Value)]) -> Res<Grid> {
                 g.entity(p, id, BTreeMap::new())?
             }
         }
+        // Register devices after both halves of any PC have been checked.
+        if owner == "interior" {
+            for op in patch["operations"].as_array().ok_or("missing operations")? {
+                if !aesthetic::primary(op)
+                    && let Some(item) = geometry::actual(op)?
+                {
+                    if item.cells().iter().any(|&v| !style::known_mod(g.get(v))) {
+                        return Err(format!("incomplete device at {:?}", item.p));
+                    }
+                    g.mask.add(geometry::Shape::new(item)?)?;
+                }
+            }
+        }
     }
     Ok(g)
 }
@@ -319,13 +336,14 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
                 "reviewed builds require Immersive Furniture and visible level 15 fixtures".into(),
             );
         }
-        furniture::furnish(
+        furniture::furnish_lit(
             &s,
             &rooms,
             &d.building_type,
             d.layout_seed,
             &d.furniture_preferences,
             Some(q),
+            &d.lighting,
         )?
     } else {
         if !d.immersive_media {
@@ -334,13 +352,14 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
                     .into(),
             );
         }
-        furniture::furnish(
+        furniture::furnish_lit(
             &s,
             &rooms,
             &d.building_type,
             d.layout_seed,
             &d.furniture_preferences,
             None,
+            &d.lighting,
         )?
     };
     if d.quality.is_some() {
@@ -353,6 +372,9 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
         read_json(&dir_i.join("interior.patch.json"))?
     };
     let grid = apply(&s, &[("interior", &incoming)])?;
+    if audit["geometry"] != grid.mask.report() {
+        return Err("L0 proposed geometry differs from applied master/proxy geometry".into());
+    }
     for (name, v) in [
         ("interior_plan.json", &plan),
         ("interior.patch.json", &patch),
@@ -372,6 +394,9 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
         limits.neutral = style::neutral(&d.building_type);
     }
     let result = light::solve(&s, &grid, &rooms, &limits)?;
+    if result.audit["geometry"] != grid.mask.report() {
+        return Err("inconsistent lighting geometry".into());
+    }
     validate("lighting", &result.plan)?;
     for (name, v) in [
         ("lighting_plan.json", &result.plan),
@@ -387,7 +412,8 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     let light_patch = result.patch.ok_or_else(|| {
         let issues=result.audit["violations"].as_array().unwrap();
         let examples=issues.iter().take(3).collect::<Vec<_>>();
-        format!("lighting rejected, {} violations. First findings {}. Check the affected planes, glazing, furniture and mount positions.",issues.len(),json!(examples))
+        let diagnostic=result.audit["dark_diagnostics"].as_array().and_then(|v|v.first());
+        format!("lighting rejected, {} violations. First findings {}. First dark sample and blocking geometry {}. Check glazing, furniture and mount positions.",issues.len(),json!(examples),json!(diagnostic))
     })?;
     let lp = if write_l {
         light_patch.clone()
@@ -402,6 +428,9 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     }
     if matches!(mode, Mode::Lighting(_)) {
         return Ok(result.audit);
+    }
+    if final_grid.mask.report() != grid.mask.report() {
+        return Err("geometry changed after composition".into());
     }
     let raw = final_grid.encode()?;
     let mut reread = Grid::load(&raw)?;
@@ -427,6 +456,8 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     report["gates"] = json!({"base_hash_match":true,"patch_conflicts":true,"deterministic_replay":true,
         "final_structure_audit":true,"final_interior_audit":audit["ok"],"final_lighting_audit":result.audit["ok"]});
     report["unassigned_functions"] = audit["unassigned_functions"].clone();
+    report["geometry"] = final_grid.mask.report();
+    report["gates"]["geometry_consistent"] = json!(true);
     report["rooms"] = json!(rooms.len());
     report["clusters"] = json!(plan["furniture_zones"].as_array().unwrap().len());
     report["daylight"] = result.audit["daylight"].clone();

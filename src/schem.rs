@@ -13,8 +13,8 @@ type Map = BTreeMap<String, V>;
 pub struct Grid {
     pub b: B,
     pub offset: P,
-    pub soft: std::collections::BTreeSet<P>,
-    pub mask: std::collections::BTreeSet<P>,
+    pub mask: crate::geometry::Scene,
+    pub aperture_masks: BTreeMap<B, bool>,
     root: Map,
     palette: Vec<String>,
     ids: Vec<u32>,
@@ -82,7 +82,7 @@ impl Grid {
         Self {
             b,
             mask: Default::default(),
-            soft: Default::default(),
+            aperture_masks: Default::default(),
             offset: [x, y, z],
             root: Map::from([("Schematic".into(), V::Compound(body))]),
             palette: vec!["minecraft:air".into()],
@@ -118,10 +118,13 @@ impl Grid {
             return Err("expected SVoxel 1.0.0 wireframe DataVersion 3955".into());
         }
         let (w, h, d) = (int("Width")?, int("Height")?, int("Length")?);
-        if [w, h, d].iter().any(|&v| !(1..=32767).contains(&v))
-            || i64::from(w) * i64::from(h) * i64::from(d)
-                > if wire { 16_777_216 } else { 16_000_000 }
-        {
+        if [w, h, d].iter().any(|&v| !(1..=32767).contains(&v)) {
+            return Err("invalid grid dimensions".into());
+        }
+        if i64::from(w) * i64::from(h) * i64::from(d) > 16_000_000 {
+            if wire {
+                return Err("wireframe exceeds the 16,000,000-cell solid assembly limit".into());
+            }
             return Err("invalid or oversized volume".into());
         }
         let vol = (w * h * d) as usize;
@@ -173,7 +176,7 @@ impl Grid {
         Ok(Self {
             b,
             mask: Default::default(),
-            soft: Default::default(),
+            aperture_masks: Default::default(),
             offset: [x, y, z],
             root,
             palette,
@@ -275,7 +278,7 @@ impl Grid {
         let mut out = NbtBuf::new();
         out.write_raw_nbt_entry("", &V::Compound(doc));
         let mut gz = GzEncoder::new(Vec::new(), Compression::default());
-        gz.write_all(&out.0).map_err(|e| e.to_string())?;
+        gz.write_all(out.bytes()?).map_err(|e| e.to_string())?;
         gz.finish().map_err(|e| e.to_string())
     }
     fn idx(&self, [x, y, z]: P) -> Option<usize> {
@@ -289,6 +292,9 @@ impl Grid {
     }
     pub fn put(&mut self, p: P, s: &str) -> Res<()> {
         let i = self.idx(p).ok_or_else(|| format!("out of bounds {p:?}"))?;
+        if !self.aperture_masks.is_empty() && self.get(p).contains("glass") != s.contains("glass") {
+            self.aperture_masks.clear();
+        }
         let id = self.palette.iter().position(|k| k == s).unwrap_or_else(|| {
             self.palette.push(s.to_string());
             self.palette.len() - 1

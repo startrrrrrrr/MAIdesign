@@ -140,7 +140,7 @@ fn text<'a>(v: &'a Value, k: &str) -> Res<&'a str> {
 }
 fn clear(g: &Grid, p: P) -> bool {
     let b = g.get(p);
-    g.soft.contains(&p)
+    g.mask.soft(p)
         || !g.mask.contains(&p)
             && (air(b) || b.contains("_carpet") || b.contains("_door[") && !b.contains("iron_door"))
 }
@@ -148,7 +148,7 @@ pub fn stand(g: &Grid, p: P) -> bool {
     let floor = g.get(base(p));
     inside(g.b, p)
         && inside(g.b, [p[0], p[1] + 1, p[2]])
-        && (solid(floor) || floor.contains("_stairs["))
+        && (solid(floor) || floor.contains("_stairs[") && !floor.contains("half=top"))
         && clear(g, p)
         && clear(g, [p[0], p[1] + 1, p[2]])
 }
@@ -179,11 +179,11 @@ pub fn eligible_pc(t: &str) -> bool {
 pub fn eligible_heal(t: &str) -> bool {
     matches!(t, "care" | "counter")
 }
-pub fn reserve_windows(s: &Shell, p: P) -> bool {
+pub fn beside_door(s: &Shell, p: P) -> bool {
     let [x, y, z] = p;
     neighbors([x, y, z])
         .iter()
-        .any(|&v| s.grid.get(v).contains("glass") || s.grid.get(v).contains("_door"))
+        .any(|&v| s.grid.get(v).contains("_door"))
 }
 
 pub(crate) struct Routes {
@@ -211,10 +211,7 @@ fn paths(s: &Shell, g: &Grid, rooms: &[Room], entry: P, targets: &Cells) -> Res<
                 let between_rooms = rooms
                     .iter()
                     .any(|other| other.id != r.id && other.cells.contains(&opposite));
-                if !inside(r.b, n)
-                    && (doorway || between_rooms || s.grid.get(base(n)).contains("_stairs["))
-                    && stand(&s.grid, n)
-                    && stand(g, n)
+                if !inside(r.b, n) && (doorway || between_rooms) && stand(&s.grid, n) && stand(g, n)
                 {
                     nodes.insert(n);
                 }
@@ -233,20 +230,54 @@ fn paths(s: &Shell, g: &Grid, rooms: &[Room], entry: P, targets: &Cells) -> Res<
     if !nodes.contains(&entry) || !inside_route(entry) {
         return Err(format!("invalid entrance standing cell {entry:?}"));
     }
+    // Landings may be outside every room rectangle. Only add the
+    // standable floor within a declared shaft at a real storey level.
+    // The declaration cannot create vertical links. Those still need
+    // a bottom stair in the correct direction plus riser headroom.
+    let shafts = s
+        .openings
+        .iter()
+        .filter(|o| o.kind == "stairwell")
+        .collect::<Vec<_>>();
+    let levels = rooms.iter().map(|r| r.b[1]).collect::<BTreeSet<_>>();
+    for shaft in &shafts {
+        let [x, y, z, a, h, b] = shaft.bounds;
+        for &level in levels.range(y..=h) {
+            for u in x..=a {
+                for v in z..=b {
+                    let p = [u, level, v];
+                    if stand(&s.grid, p) && stand(g, p) {
+                        nodes.insert(p);
+                    }
+                }
+            }
+        }
+    }
     for [x, y, z] in s
         .grid
         .coords()
         .filter(|&p| s.grid.get(p).contains("_stairs[") && !s.grid.get(p).contains("half=top"))
     {
         let p = [x, y + 1, z];
-        if !stand(g, p) {
+        let shaft = shafts
+            .iter()
+            .any(|o| inside(o.bounds, p) || inside(o.bounds, [x, y, z]));
+        let internal = rooms
+            .iter()
+            .any(|r| inside(r.b, p) || inside(r.b, [x, y, z]));
+        if (!shaft && !internal) || !stand(&s.grid, p) || !stand(g, p) {
             continue;
         }
         nodes.insert(p);
         for n in neighbors(p) {
             for d in [0, -1] {
                 let target = [n[0], n[1] + d, n[2]];
-                if stand(&s.grid, target) && stand(g, target) && inside_route(target) {
+                if inside_route(target)
+                    && stand(&s.grid, target)
+                    && stand(g, target)
+                    && (rooms.iter().any(|r| r.cells.contains(&target))
+                        || crate::rugs::door(s, target))
+                {
                     nodes.insert(target);
                 }
             }
@@ -386,6 +417,11 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
         .ok_or("missing furniture rating groups")?;
     let lights = read_json(&result.join("lighting/lighting_plan.json"))?;
     let g = crate::apply(s, &[("interior", &interior), ("lighting", &lighting)])?;
+    let light_audit = read_json(&result.join("lighting/lighting_audit.json"))?;
+    let facts = g.mask.report();
+    if audit["geometry"] != facts || light_audit["geometry"] != facts {
+        return Err("L0 interior, illumination and final geometry disagree".into());
+    }
     let mut final_grid = Grid::load(raw)?;
     final_grid.align(s.grid.b)?;
     if g.encode()? != raw || final_grid.offset != s.grid.offset {
@@ -593,6 +629,7 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
     let mut zones = vec![];
     let mut surfaces = vec![];
     let mut warnings = vec![];
+    let reserved = crate::light::reserved(s, &rooms, &d.lighting)?;
     let thresholds = crate::rugs::thresholds(s, &rooms, Some(q.entry));
     for p in &thresholds.skipped {
         warnings.push(format!(
@@ -671,20 +708,37 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
                     .as_array()
                     .ok_or("missing interior")?,
                 &g,
+                &reserved,
                 &d.furniture_preferences.resolve(&d.building_type, z),
             )?;
             let group = groups
                 .iter()
                 .find(|v| v["zone"] == z.id)
                 .ok_or("missing zone ratings")?;
+            if group["arrangement"] != scene["arrangement"] {
+                return Err(format!(
+                    "{}: layout or decor differs from installed geometry",
+                    z.id
+                ));
+            }
+            if group["bedside"] != scene["bedside"] {
+                return Err(format!(
+                    "{}: bedside arrangement differs from the installed geometry",
+                    z.id
+                ));
+            }
             if group["scoring"] != scene["scoring"] || group["ratings"] != scene["ratings"] {
                 return Err(format!(
                     "{}: actual model ratings differ from the furniture plan",
                     z.id
                 ));
             }
-            zones.push(json!({"zone":z.id,"scene":scene,"rugs":rugs,"floor_pieces":models.len(),"model_types":distinct,"floor_models":models,"coverage":fraction,"walkable_cells":clear,"total_cells":z.cells.len(),"walkable_percent":100.0*clear as f64/z.cells.len() as f64,"walkable_bounds":limits,"blocked_fraction":density,"central_focus":near_center,"largest_unassigned_square":blank,"elevated_accents":accent}));
+            zones.push(json!({"zone":z.id,"room":room.id,"rejection_reasons":group["rejection_reasons"],"scene":scene,"rugs":rugs,"floor_pieces":models.len(),"model_types":distinct,"floor_models":models,"coverage":fraction,"walkable_cells":clear,"total_cells":z.cells.len(),"walkable_percent":100.0*clear as f64/z.cells.len() as f64,"walkable_bounds":limits,"blocked_fraction":density,"central_focus":near_center,"largest_unassigned_square":blank,"elevated_accents":accent}));
         }
+    }
+    let room_decor = crate::decor::by_room(&zones);
+    if room_decor != audit["room_decor"] {
+        return Err("decor summary differs from the installed rooms".into());
     }
     for key in ["floor", "tabletop", "ceiling"] {
         if !all_layers.contains(key) {
@@ -726,6 +780,65 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
     }
     Ok(
         json!({"space":spatial,"style":intent(&d.building_type)?,"art_director_review":warnings,"routes":{"entry":q.entry,"path_cells":lanes.len(),"reachable_use_positions":targets.len()},
-        "aesthetics":aesthetics,"immersive_entities":roots,"proxy_blocks":proxy_count,"furniture_by_room":catalog,"vanilla_furniture":0,"facilities":facilities,"layers":all_layers,"zones":zones,"surfaces":surfaces,"planes":planes,"preserved_structure":true}),
+        "room_decor":room_decor,"aesthetics":aesthetics,"immersive_entities":roots,"proxy_blocks":proxy_count,"furniture_by_room":catalog,"vanilla_furniture":0,"facilities":facilities,"layers":all_layers,"zones":zones,"surfaces":surfaces,"planes":planes,"preserved_structure":true}),
     )
+}
+
+#[cfg(test)]
+mod landing_tests {
+    use super::*;
+    use crate::contract::Volume;
+    #[test]
+    fn external_landing_needs_shaft_direction_and_clear_head() {
+        let a = [6, 1, 1];
+        let b = [6, 3, 4];
+        let room = |p: P, name: &str| Room {
+            id: name.into(),
+            kind: "study".into(),
+            level: 0,
+            cells: Cells::from([p]),
+            zones: vec![],
+            b: [p[0], p[1], p[2], p[0], p[1] + 2, p[2]],
+        };
+        let rooms = [room(a, "a"), room(b, "b")];
+        let mut s = Shell {
+            grid: Grid::empty([0, 0, 0, 8, 6, 6]),
+            manifest: Value::Null,
+            openings: vec![],
+            protected: vec![],
+            reserved: vec![],
+            anchors: vec![],
+        };
+        for [_, y, z] in [a, b] {
+            for x in 3..=6 {
+                s.grid.put([x, y - 1, z], "minecraft:stone").unwrap();
+            }
+            s.openings.push(Volume {
+                kind: "door".into(),
+                bounds: [5, y, z, 5, y + 1, z],
+                volume_id: None,
+            });
+        }
+        let stair = "minecraft:oak_stairs[facing=south,half=bottom]";
+        for i in 0..2 {
+            s.grid.put([3, i + 1, i + 2], stair).unwrap();
+        }
+        let route = |s: &Shell| paths(s, &s.grid, &rooms, a, &Cells::from([b]));
+        assert!(route(&s).is_err());
+        s.openings.push(Volume {
+            kind: "stairwell".into(),
+            bounds: [3, 1, 1, 4, 5, 4],
+            volume_id: None,
+        });
+        assert_eq!(route(&s).unwrap().steps[&b], 9);
+        s.grid.put([3, 3, 1], "minecraft:stone").unwrap();
+        assert!(route(&s).is_err());
+        s.grid.put([3, 3, 1], "minecraft:air").unwrap();
+        s.grid
+            .put([3, 2, 3], "minecraft:oak_stairs[facing=north,half=bottom]")
+            .unwrap();
+        assert!(route(&s).is_err());
+        s.grid.put([3, 2, 3], "minecraft:air").unwrap();
+        assert!(route(&s).is_err());
+    }
 }

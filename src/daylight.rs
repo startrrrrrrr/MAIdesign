@@ -14,6 +14,7 @@ use std::{
 };
 
 struct Ray {
+    direction: crate::geometry::Vec3,
     step: P,
     dt: [f64; 3],
     weight: f64,
@@ -39,6 +40,7 @@ static SKY: LazyLock<Vec<Ray>> = LazyLock::new(|| {
             let h = (1. - z2).sqrt();
             let v = [a * h, z2.sqrt(), b * h];
             rays.push(Ray {
+                direction: v,
                 step: v.map(|d| {
                     if d.abs() < 1e-10 {
                         0
@@ -68,10 +70,19 @@ pub struct Sample {
     pub sky: f64,
     side: f64,
 }
-fn probe(g: &Grid, p: P, extra: Option<&Cells>, facing: usize, panes: Option<&Cells>) -> Sample {
+fn probe(
+    g: &Grid,
+    p: P,
+    extra: Option<&crate::geometry::Scene>,
+    facing: usize,
+    panes: Option<&Cells>,
+) -> Sample {
     let mut result = Sample::default();
     let [dx, _, dz] = rot([1, 0, 0], facing);
+    let from = crate::geometry::center(p);
     'ray: for ray in SKY.iter() {
+        let length = (f64::from(g.b[4]) + 1. - from[1]) / ray.direction[1];
+        let to = std::array::from_fn(|i| from[i] + length * ray.direction[i]);
         let mut next = ray.dt.map(|d| d * 0.5);
         let mut at = p;
         let mut glazed = false;
@@ -87,15 +98,12 @@ fn probe(g: &Grid, p: P, extra: Option<&Cells>, facing: usize, panes: Option<&Ce
             if !inside(g.b, at) {
                 break;
             }
-            if extra.is_some_and(|cells| cells.contains(&at)) {
-                continue 'ray;
-            }
             if panes.is_some_and(|cells| cells.contains(&at)) {
                 glazed = true;
                 t *= 0.9;
                 continue;
             }
-            t *= light::through(g, at);
+            t *= light::crossing(g, at, from, to, extra);
             if t <= 1e-10 {
                 continue 'ray;
             }
@@ -140,7 +148,12 @@ impl Preference {
         let baseline = samples.iter().map(|v| v.1).sum();
         Self { samples, baseline }
     }
-    pub fn score(&self, g: &Grid, volume: &Cells, tasks: impl Iterator<Item = (P, usize)>) -> i64 {
+    pub fn score(
+        &self,
+        g: &Grid,
+        volume: &crate::geometry::Scene,
+        tasks: impl Iterator<Item = (P, usize)>,
+    ) -> i64 {
         if self.baseline < 1e-7 {
             return 0;
         }
@@ -216,7 +229,8 @@ fn suggest(
                         || s.protected.iter().any(|v| inside(v.bounds, cell))
                         || s.anchors.iter().any(|a| a.position == cell)
                         || rooms.iter().any(|rr| inside(rr.b, beyond))
-                        || (inside(g.b, beyond) && light::through(g, beyond) == 0.)
+                        || (inside(g.b, beyond)
+                            && light::structural_transmission(g.get(beyond)) == 0.)
                     {
                         valid = false;
                         break;

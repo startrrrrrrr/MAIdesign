@@ -412,7 +412,10 @@ fn bedside_pair_cannot_be_split_or_shifted() {
     let cells = group.cells();
     for &[x, y, z] in &cells {
         g.put([x, y - 1, z], "minecraft:oak_planks").unwrap();
-        g.soft.insert([x, y, z]);
+    }
+    for at in [[0, 1, 1], [4, 1, 1]] {
+        let piece = geometry::Piece::new("runner", at, 1);
+        g.mask.add(geometry::Shape::new(piece).unwrap()).unwrap();
     }
     let z = layout::Zone {
         id: "bed".into(),
@@ -655,5 +658,118 @@ fn actual_heights_and_selective_accents() {
                 .count()
                 >= count
         );
+    }
+}
+
+#[test]
+fn decor_admission_and_carriers_ignore_soft_score() {
+    for theme in ["wash", "laundry", "cooking", "prep"] {
+        for key in ["rag_bear", "wood_blocks", "book_stack", "camera", "writing"] {
+            assert_eq!(decor::tier(theme, key, false), "forbidden");
+        }
+    }
+    for k in ["doll", "market_crate", "floor_basket", "shelf", "basket"] {
+        assert_eq!(decor::tier("circulation", k, false), "forbidden")
+    }
+    assert_eq!(decor::tier("sleep", "wood_blocks", true), "forbidden");
+    assert_eq!(decor::tier("sleep", "wood_blocks", false), "core");
+    assert!(!decor::feature_ok("aquarium", true, true));
+    assert!(!decor::feature_ok("upright_piano", false, false));
+    assert!(decor::feature_ok("hearth", false, true));
+    assert!(decor::carrier("dining", "supper_plate", "table"));
+    assert!(!decor::carrier("dining", "writing", "table"));
+    assert!(!decor::carrier("study", "supper_plate", "table"));
+    assert!(decor::carrier("study", "pencil_cup", "table"));
+    assert_eq!(
+        decor::table_check(1, 0.45, "wood_blocks", &[]),
+        Err("table_free_limit")
+    );
+    assert_eq!(
+        decor::table_check(2, 0.40, "wood_blocks", &[8]),
+        Err("table_height_gap")
+    );
+    assert!(decor::table_check(2, 0.5, "wood_blocks", &[6]).is_ok());
+}
+
+#[test]
+fn elevated_decor_protects_reference_plane_and_pitch_three() {
+    use geometry::Piece;
+    let c = light::Limits {
+        expand_mounts: true,
+        mount_pitch: 3,
+        ..Default::default()
+    };
+    let b = [0, 0, 0, 8, 5, 8];
+    assert!(light::on_pitch(1, 4, b, c.mount_pitch));
+    assert!(!light::on_pitch(2, 4, b, c.mount_pitch));
+    let grid = (0..=8)
+        .flat_map(|x| (0..=8).map(move |z| [x, 5, z]))
+        .filter(|&[x, _, z]| c.expand_mounts && light::on_pitch(x, z, b, c.mount_pitch));
+    let reserved = light::mount_buffer(grid);
+    assert_eq!(reserved.len(), 18);
+    for k in scenes::models().filter(|k| media::get(k).is_ok_and(|m| m.layer == "ceiling")) {
+        for p in &reserved {
+            assert_eq!(
+                decor::elevated(Piece::new(k, *p, 0), 0, &reserved, |_| false),
+                Err("lamp_mount_reserved")
+            );
+        }
+    }
+    for k in scenes::models()
+        .filter(|k| media::get(k).is_ok_and(|m| m.layer == "wall") && decor::accent(k))
+    {
+        let high = Piece::new(k, [3, 2, 3], 0);
+        assert_eq!(
+            decor::elevated(high, 0, &reserved, |_| false),
+            Err("light_shadow_pocket")
+        );
+        assert!(decor::elevated(high, 0, &reserved, |_| true).is_ok());
+        assert!(decor::elevated(Piece::new(k, [3, 1, 3], 0), 0, &reserved, |_| false).is_ok());
+    }
+}
+
+#[test]
+fn adjacent_room_history_and_local_echoes() {
+    let history = std::collections::BTreeMap::from([("gallery", 1), ("fan_palm", 2)]);
+    for (recent, fresh) in [("gallery", "picture"), ("fan_palm", "rubber_tree")] {
+        assert!(decor::prior_uses(&history, recent) > decor::prior_uses(&history, fresh));
+    }
+    let mut centers = vec![];
+    for (p, num) in [
+        ([1, 1, 1], 1),
+        ([2, 1, 1], 1),
+        ([4, 1, 1], 2),
+        ([7, 1, 1], 3),
+    ] {
+        assert_eq!(decor::cluster(&mut centers, p), num)
+    }
+}
+
+#[test]
+fn wall_and_display_require_a_front_observer() {
+    let t = Fixture::new();
+    let s = t.shell();
+    let z = layout::plan(&s, "住宅", &[])
+        .unwrap()
+        .remove(0)
+        .zones
+        .remove(0);
+    let [x, y, k, _, _, _] = z.b;
+    let front = [x + 2, y, k + 1];
+    for (key, h) in [("picture", 1), ("aquarium", 0)] {
+        let item = geometry::Piece::new(key, [x + 2, y + h, k + 3], 0);
+        let model = geometry::Shape::new(item).unwrap();
+        let verify = |pos| {
+            space::inspect(
+                &s,
+                &s.grid,
+                &z,
+                &space::Intent::default(),
+                &layout::Cells::from([pos]),
+                std::slice::from_ref(&model),
+            )
+        };
+        assert!(verify([front[0], y, k + 2]).is_ok());
+        assert!(verify([front[0], y, k + 4]).is_err());
     }
 }

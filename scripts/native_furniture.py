@@ -288,6 +288,24 @@ def room_details(pool):
         b(kiln,x,1,6,x+4,5,10)
         b(sage,x+1.5,5,7.5,x+2.5,h,8.5)
         for y in range(5,h,2): b("moss_block",x-.5,y,6,x+4.5,y+1.4,10)
+    # Thin upright blades and a broad trailing canopy give the preparation
+    # area alternatives to the paired thyme pots, with different silhouettes.
+    b=Design(pool,"chive_crock","Chives in a cream crock",(1,1,1),"kitchen","tabletop").box
+    b(kiln,5,0,5,11,1,11)
+    b(ivory,5,1,5,11,5,11)
+    b(stone,4.5,4,4.5,11.5,5,11.5)
+    b(walnut,5,5,5,11,5.4,11)
+    for x,z,h in ((5.5,6,12),(7,7,15),(8.5,6,10),(10,7,13),(6,9,10),(8,9,13),(9.5,9.5,11)):
+        b(sage,x,5.4,z,x+.65,h,z+.7)
+        b("moss_block",x-.4,h-2,z,x+.8,h-1,z+.7)
+    b=Design(pool,"mint_bowl","Mint in a low clay bowl",(1,1,1),"kitchen","tabletop").box
+    b(stone,5,0,6,11,1,10)
+    b(kiln,4,1,5,12,4,11)
+    b(walnut,4.5,4,5.5,11.5,4.4,10.5)
+    for x,z,h in ((5,7,6),(8,8,9),(10,6,7),(10,9,6),(6,9,7)):
+        b(sage,x,4.4,z,x+.7,h,z+.65)
+        b("moss_block",x-2,h-1.1,z-.8,x+.5,h,z+1.3)
+        b(sage,x+.5,h-.8,z-.5,x+2.6,h+.3,z+1.2)
     b=Design(pool,"clock","Brass clock and folded note",(1,1,1),"bedroom","tabletop").box
     b(wood,3,0,6,12,2,11)
     b(brass,4,2,7,11,9,10)
@@ -490,6 +508,48 @@ def public_range(pool):
     b(wood,4,3,7,28,5,9)
     b(walnut,1,12,2,31,14,14)
     b(oak,0,14,0,32,16,16)
+    # A single mattress and one wide pillow. Its left half supports a
+    # native companion at local [0,1,2], independently of the cabinet side.
+    b=Design(pool,"single_bed","Oatmeal single bed with flax throw",(2,1,4),"bedroom").box
+    for x in (2,26):
+        for z in (2,58):b(walnut,x,0,z,x+4,4,z+4)
+    b(wood,1,3,1,31,7,63)
+    b(oak,1,7,60,31,16,63)
+    b("white_wool",1.5,7,2,30.5,11,60)
+    b("white_wool",1,11,1,31,13,32)
+    for x in (1,29):b("white_wool",x,6,1,x+2,11,32)
+    b("brown_terracotta",1,12,5,31,13.6,18)
+    for z in (6,8,15,17):b(ivory,1,13.6,z,31,13.8,z+.55)
+    b("white_wool",2,11,32,30,16,55)
+    b("yellow_terracotta",2,14,32,30,15,32.5)
+    b("white_wool",4,11,55,28,14,60)
+
+    # These three nightstands are independent pieces. Their small
+    # accessories are part of the native mesh, with no added emission.
+    b=Design(pool,"nightstand_opal","Oak nightstand with opal globe",(1,2,1),"bedroom").box
+    for x in (2,12):
+        for z in (2,12): b(wood,x,0,z,x+2,6,z+2)
+    b(oak,1,4,1,15,13,15)
+    b(sage,1.5,5,.6,14.5,12,1.4)
+    b(brass,7,8,0,9,9.5,1)
+    b(wood,.5,13,.5,15.5,15,15.5)
+    b(sage,5,15,6,11,18,12)
+    b(brass,6,18,7,10,19,11)
+    for y,w,h in ((19,3,1),(20,4,5),(25,3,1),(26,2,.5)):
+        b("white_wool",8-w,y,9-w,8+w,y+h,9+w)
+
+    b=Design(pool,"nightstand_books","Open bedside drawer with books and a cup",(1,2,1),"bedroom").box
+    for x in (1,13): b(wood,x,0,1,x+2,14,15)
+    b(wood,2,1,1,14,3,15)
+    volumes(b,3.5,3,4,2)
+    b(oak,.5,13,.5,15.5,15,15.5)
+    b(kiln,2,15,4,9,16,13)
+    b(ivory,2.3,16,4.2,9,17,12.8)
+    b(sage,2,17,4,9,17.5,13)
+    b(ivory,10,15,6,13,18,9)
+    b(walnut,10.4,18,6.4,12.6,18.1,8.6)
+    b(ivory,13,16,6.8,14.3,17.6,8.2)
+
     b=Design(pool,"nightstand","Maple bedside cabinet",(1,2,1),"bedroom").box
     b(walnut,2,0,2,14,3,14)
     b(wood,1,3,1,15,14,15)

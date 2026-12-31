@@ -22,10 +22,10 @@ PRIVATE = {"job", "jobs", "views", ".maidesign", "delivery", ".harness-probes",
            ".harness-private", "test-images", "test_images", "private-cache", "immersive_furniture"}
 EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".nbt", ".schem", ".litematic"}
 WIRE_INPUTS = ("curves.json","SVoxel_curves.schem")
-REPORTS = {"curves.json","svoxel_curves.audit.json","combined.recipe.json","accepted.json", "review.json", "review.template.json", "requests.json"}
+REPORTS = {"curves.json","svoxel_curves.audit.json","combined.recipe.json","last_lighting_failure.json","accepted.json", "review.json", "review.template.json", "requests.json"}
 TRIGGERS = ("gate_failure", "repeat_rework", "visual_defect", "new_typology", "complex_plan")
 GATES = {"base_hash_match", "patch_conflicts", "deterministic_replay", "final_structure_audit",
-         "final_interior_audit", "final_lighting_audit"}
+         "final_interior_audit", "final_lighting_audit", "geometry_consistent"}
 
 
 def require(flag, message):
@@ -285,6 +285,14 @@ def observed(report):
     require(report.get("ok") is True and GATES<=gates.keys() and all(v is True for v in gates.values())
             and report.get("unassigned_functions")==[] and a.get("preserved_structure") is True
             and a.get("vanilla_furniture")==0 and day.get("ok") is True,"hard gate not passed")
+    facts=report.get("geometry")
+    space=a.get("space")
+    require(isinstance(facts,dict) and facts.get("schema")=="maidesign.geometry.v1"
+            and isinstance(facts.get("rules"),dict) and facts["rules"].get("version")==1
+            and re.fullmatch("[0-9a-f]{64}",facts.get("placement_sha256",""))
+            and isinstance(space,dict) and space.get("schema")=="maidesign.space.v2"
+            and space.get("geometry")==facts and facts["models"]==space["reachable_furniture"]
+            and facts["reserved_cells"]==report["interior_blocks"], "inconsistent L0 geometry")
     require(a["zones"] and len(a["zones"])==report["clusters"] and len(a["aesthetics"])==report["rooms"]
             and a["planes"] and day["planes"],"missing acceptance rows")
     for plane in a["planes"]:
@@ -377,6 +385,9 @@ def compare(a,b):
     def same(x,y,k):
         if k not in x or k not in y or x[k]!=y[k]:
             problems.append("changed or missing "+k)
+    # Poses may differ between candidates. The geometric definitions must match.
+    if (a.get("geometry") or {}).get("rules")!=(b.get("geometry") or {}).get("rules"):
+        problems.append("changed geometry rules")
     if a.get("wireframe")!=b.get("wireframe"):
         problems.append("changed wireframe")
     for k in ["tool_version","base_hash","recipe_sha256","rooms","clusters"]:

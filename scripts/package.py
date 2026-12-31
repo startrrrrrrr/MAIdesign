@@ -122,7 +122,7 @@ def main():
         parser.add_argument("--" + arg, required=True, type=Path)
     parser.add_argument("--curves-win64",type=Path,
                         default=ROOT.parent/"资料/svoxel-v1.0.0-win64.zip")
-    parser.add_argument("--library-index",type=Path,default=ROOT.parent/"资料/library-0.9.4.json.gz")
+    parser.add_argument("--library-index",type=Path,default=ROOT.parent/"资料/library-0.9.7.json.gz")
     a = parser.parse_args()
     index=a.library_index.read_bytes()
     if sha(index) not in (ROOT/"src/library.rs").read_text(encoding="utf-8"):

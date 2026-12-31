@@ -11,12 +11,13 @@ code{display:block;overflow-wrap:anywhere;padding:11px;background:#eaede6;color:
 @media(max-width:650px){td:nth-child(4),th:nth-child(4){display:none}td,th{padding:5px 4px;font-size:13px}section{position:static}}
 </style></head>
 <body><header><small>MAIdesign　 /　 IMMERSIVE FURNITURE</small><h1>社区家具选材</h1>
-离线目录 · <span id="total"></span> 个公开 ID　　先选款，再按需获取模型。目录命中不代表游戏兼容。</header>
+离线目录 · <span id="total"></span> 个公开 ID　　先选款，再按需获取模型。装饰用途按目录推断，体量以模型解析结果为准。实装另查兼容性。</header>
 <main><section>
 <input id="query" type="search" placeholder="输入 ID、名称、用途或标签" aria-label="搜索">
 <select id="kind" aria-label="品类"><option value="">所有品类</option></select>
 <select id="area" aria-label="场景"><option value="">所有场景</option></select>
 <select id="style" aria-label="风格"><option value="">所有风格</option></select>
+<select id="decor" aria-label="装饰用途"><option value="">全部用途</option><option value="yes">全部装饰候选</option><option>装饰陈设</option><option>功能兼装饰</option><option>装饰待复核</option><option>功能或结构</option><option>待核实</option></select>
 <button id="clear">重置筛选</button>
 </section>
 <nav id="picked"></nav>
@@ -42,7 +43,8 @@ for(const [key,get] of [["kind",x=>[x.group]],["area",x=>Object.keys(x.scenes)],
 const search=rows.map(x=>[x.id,x.name,x.group,x.category,x.area,...x.tags,...Object.keys(x.scenes)].join(" ").toLowerCase());
 function filter(){
  const q=$("query").value.trim().toLowerCase(),tokens=q.split(/\s+/),k=$("kind").value,a=$("area").value,s=$("style").value;
- hits=rows.filter((r,i)=>(!k||r.group===k)&&(!a||Object.hasOwn(r.scenes,a))&&(!s||Object.hasOwn(r.styles,s))&&(/^\d+$/.test(q)?r.id===+q:tokens.every(t=>search[i].includes(t))));
+ const role=$("decor").value;
+ hits=rows.filter((r,i)=>(!role||(role==="yes"?r.tags.includes("装饰"):r.decor_role===role))&&(!k||r.group===k)&&(!a||Object.hasOwn(r.scenes,a))&&(!s||Object.hasOwn(r.styles,s))&&(/^\d+$/.test(q)?r.id===+q:tokens.every(t=>search[i].includes(t))));
  if(s||a)hits.sort((x,y)=>((y.styles[s]||0)+(y.scenes[a]||0))-((x.styles[s]||0)+(x.scenes[a]||0)));
  page=0;render()
 }
@@ -67,14 +69,14 @@ function render(){
   tr.insertCell().textContent=r.id;
   const title=tr.insertCell();title.textContent=r.name;
   const tags=document.createElement("small");tags.textContent=r.tags.join(" · ");title.append(tags);
-  tr.insertCell().textContent=r.group;tr.insertCell().textContent=r.area;
+  tr.insertCell().textContent=r.group+" · "+r.decor_role;tr.insertCell().textContent=r.area;
   tr.insertCell().append(button(picked.has(r.id)?"移除":"选用",()=>choose(r)));
  }
 }
 $("query").oninput=filter;
-for(const k of ["kind","area","style"])$(k).onchange=filter;
+for(const k of ["kind","area","style","decor"])$(k).onchange=filter;
 $("prev").onclick=()=>{page--;render()};$("next").onclick=()=>{page++;render()};
-$("clear").onclick=()=>{for(const k of ["query","kind","area","style"])$(k).value="";filter()};
+$("clear").onclick=()=>{for(const k of ["query","kind","area","style","decor"])$(k).value="";filter()};
 $("empty").onclick=()=>{picked.clear();render()};
 $("save").onclick=()=>{
  const items=Array.from(picked.keys(),(id,i)=>({id,room:"预览",position:[(i%4)*5,0,Math.floor(i/4)*5],yaw:0}));
