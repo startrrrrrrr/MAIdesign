@@ -156,18 +156,299 @@ pub struct Preference {
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    by_room: BTreeMap<String, Preference>,
+    #[serde(skip)]
+    pub owners: BTreeMap<String, Portrait>,
+    #[serde(skip)]
+    pub picks: BTreeMap<String, BTreeMap<String, &'static str>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     bed_sizes: BTreeMap<String, crate::bedside::Size>,
     default: Preference,
     by_theme: BTreeMap<String, Preference>,
 }
+#[derive(Debug, Clone, Serialize)]
+pub struct Portrait {
+    pub description: String,
+    pub style: String,
+    pub interest: String,
+    pub warmth: u8,
+}
 impl Config {
+    // Resolve once before the catalog is ranked. Stable room order avoids
+    // changing a room's taste when a placement search backtracks.
+    pub fn personalize(&mut self, rooms: &[crate::layout::Room], typ: &str, seed: u64) -> Res<()> {
+        for key in self.by_room.keys() {
+            if !rooms.iter().any(|r| &r.id == key) {
+                return Err(format!("furniture_preferences.by_room: unknown room {key}"));
+            }
+        }
+        self.owners.clear();
+        let mut uses = BTreeMap::new();
+        let mut sorted = rooms.iter().collect::<Vec<_>>();
+        sorted.sort_by_key(|r| &r.id);
+        for room in sorted {
+            let kind = room.kind.as_str();
+            let n = uses.entry(kind).or_insert(0usize);
+            let index = (scenes::rank(seed, kind) as usize).wrapping_add(*n);
+            *n += 1;
+            let gentle = style::home(typ)
+                || matches!(
+                    typ,
+                    "homestay" | "民宿" | "hotel" | "酒店" | "cafe" | "咖啡馆"
+                );
+            let interests: &[(&str, &str)] = match kind {
+                "kitchen" | "dining" => &[
+                    ("cooking", "细心，习惯按做饭次序收纳，常用碗盘靠近操作面"),
+                    (
+                        "greenery",
+                        "喜欢照料香草，习惯让窗前保持通透，只在台角留一小盆绿植",
+                    ),
+                    (
+                        "dining",
+                        "喜欢邀朋友吃饭，把餐具成组收好，桌面留出分享菜肴的地方",
+                    ),
+                ],
+                "bath" => &[
+                    (
+                        "grooming",
+                        "讲究整洁，常用洗漱用品集中摆在镜旁，水槽两侧留空",
+                    ),
+                    (
+                        "textile",
+                        "喜欢柔软织物，把卷巾和换洗用品放在干区顺手的位置",
+                    ),
+                    ("greenery", "喜欢自然光，习惯用一小簇绿叶柔化洗手台的边角"),
+                ],
+                "passage" => &[("entry", "做事利落，进门先收好随身物品，保留通畅的转身空间")],
+                "study" | "reading" | "work" => &[
+                    (
+                        "reading",
+                        "喜欢深入阅读，书和纸笔放在惯用手一侧，保留整块书写面",
+                    ),
+                    (
+                        "craft",
+                        "喜欢手作，工作中习惯把材料分类放在桌侧，作品留在视线前方",
+                    ),
+                    (
+                        "art",
+                        "观察细致，喜欢画画，用一张小画和一本画册回应桌面的色彩",
+                    ),
+                ],
+                "care" | "reception" | "training" | "meeting" => &[
+                    (
+                        "service",
+                        "重视秩序，常用资料集中在服务台侧边，正面留给来访者",
+                    ),
+                    (
+                        "display",
+                        "习惯把重点展品放在清楚可见的位置，保持通道和操作面干净",
+                    ),
+                ],
+                _ if !gentle => &[
+                    ("work", "专注务实，常用物品触手可及，装饰以简洁的线条为主"),
+                    ("art", "偏爱安静的环境，只用一处低对比挂画作视线落点"),
+                ],
+                _ => &[
+                    (
+                        "reading",
+                        "安静慢热，睡前喜欢读书，把书和柔光小灯放在顺手的一侧",
+                    ),
+                    (
+                        "music",
+                        "热爱音乐，习惯把乐器放在可取用的墙边，留出一块安静的练习角",
+                    ),
+                    (
+                        "greenery",
+                        "喜欢养花，早晨会照看窗边的植物，偏爱浅木与柔软织物",
+                    ),
+                    (
+                        "play",
+                        "爱收集小模型，愿意把喜欢的玩偶或积木留在视线能到达的搁板上",
+                    ),
+                    (
+                        "art",
+                        "喜欢旅行写生，习惯把小幅画作和纪念品分散在两个相互呼应的位置",
+                    ),
+                    (
+                        "aquarium",
+                        "性格沉静，喜欢观察水景，倾向把一个安静的景缸留给视线最好的位置",
+                    ),
+                ],
+            };
+            let (interest, phrase) = interests[index % interests.len()];
+            let styles = if matches!(typ, "courtyard" | "古风院落") {
+                [("classic", 78), ("country", 75), ("classic", 73)]
+            } else if gentle {
+                [("warm", 87), ("country", 80), ("classic", 76)]
+            } else if matches!(typ, "gym" | "道馆") {
+                [("industrial", 45), ("modern", 49), ("industrial", 53)]
+            } else {
+                [("clean", 50), ("modern", 56), ("clean", 46)]
+            };
+            let (sty, heat) = styles[index % styles.len()];
+            let p = self.by_room.get(&room.id);
+            let style = p
+                .and_then(|v| v.style.as_deref())
+                .or(self.default.style.as_deref())
+                .filter(|s| *s != "auto")
+                .unwrap_or(sty);
+            let warmth = p
+                .and_then(|v| v.warmth)
+                .or(self.default.warmth)
+                .unwrap_or(heat);
+            // A user-stated purpose also belongs in the portrait. Keep it
+            // consistent with the ranked choices and with the Dot brief.
+            let preferred = p
+                .and_then(|v| v.purpose.as_deref())
+                .or(self.default.purpose.as_deref())
+                .filter(|s| *s != "auto");
+            let interest = preferred.unwrap_or(interest);
+            let phrase = if let Some(pref) = preferred {
+                interests
+                    .iter()
+                    .find(|(k, _)| *k == pref)
+                    .map(|(_, v)| (*v).to_owned())
+                    .unwrap_or_else(|| {
+                        format!("重视实用和秩序，喜欢围绕 {pref} 安排日常物品，保留清晰的活动面")
+                    })
+            } else {
+                phrase.to_owned()
+            };
+            let subject = if gentle {
+                "房间主人"
+            } else {
+                "这里的常用者"
+            };
+            let theme = match style {
+                "warm" => "温暖居家",
+                "classic" => "古典",
+                "clean" => "清爽简洁",
+                "country" => "田园",
+                "modern" => "现代",
+                "industrial" => "工业",
+                s => s,
+            };
+            self.owners.insert(room.id.clone(), Portrait {
+                description: format!("{subject}{phrase}。家具以{theme}风格为主，个人陈设放在不妨碍日常活动的位置。"),
+                interest:interest.to_string(), style:style.into(), warmth,
+            });
+        }
+        Ok(())
+    }
+    // Allocate the scarce sizes and explicit pins before flexible rooms.
+    // A later room can displace an earlier pick only if the earlier room
+    // also has a legal replacement.
+    pub fn allocate(&mut self, rooms: &[crate::layout::Room], typ: &str, seed: u64) -> Res<()> {
+        type Need = (String, String, Vec<&'static str>);
+        fn assign(
+            i: usize,
+            needs: &[Need],
+            chosen: &mut BTreeMap<&'static str, usize>,
+            visited: &mut BTreeSet<&'static str>,
+        ) -> bool {
+            for &k in &needs[i].2 {
+                if !visited.insert(k) {
+                    continue;
+                }
+                if let Some(j) = chosen.get(k).copied()
+                    && !assign(j, needs, chosen, visited)
+                {
+                    continue;
+                }
+                chosen.insert(k, i);
+                return true;
+            }
+            false
+        }
+        self.picks.clear();
+        let mut needs = Vec::<Need>::new();
+        for r in rooms {
+            let warm = crate::aesthetic::cozy(typ, &r.kind);
+            let mut seen = BTreeSet::new();
+            for z in &r.zones {
+                let prefs = self.resolve(typ, z);
+                for &(family, _) in scenes::required(&z.kind) {
+                    if !matches!(family, "bed" | "table" | "seating") || !seen.insert(family) {
+                        continue;
+                    }
+                    let fixed = r
+                        .zones
+                        .iter()
+                        .flat_map(crate::library::targets)
+                        .find(|t| scenes::family(t.key) == family);
+                    let mut pool = scenes::models()
+                        .filter(|&k| {
+                            if scenes::family(k) != family
+                                || !scenes::allows(&r.kind, &z.kind, k)
+                                || fixed.is_some_and(|t| t.key != k)
+                            {
+                                return false;
+                            }
+                            match crate::library::base(k) {
+                                "single_bed" => {
+                                    prefs.bed_size == Some(crate::bedside::Size::Single)
+                                }
+                                "bed" | "quilt_bed" => {
+                                    prefs.bed_size == Some(crate::bedside::Size::Double)
+                                        && (crate::library::base(k) == "quilt_bed") == warm
+                                }
+                                "linen_chair" => warm,
+                                "willow" | "reed" | "chair" => {
+                                    !warm || crate::library::model(k).is_some()
+                                }
+                                _ => true,
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    pool.sort_by_cached_key(|&k| {
+                        let score = prefs.rate(z, k, 0).score_100;
+                        (
+                            crate::library::priority(k) != 0,
+                            std::cmp::Reverse(
+                                score
+                                    + if crate::library::model(k).is_some() {
+                                        900
+                                    } else {
+                                        0
+                                    },
+                            ),
+                            scenes::rank(scenes::rank(seed, &r.id), k),
+                        )
+                    });
+                    needs.push((r.id.clone(), family.into(), pool));
+                }
+            }
+        }
+        needs.sort_by_key(|v| v.2.len());
+        let mut chosen = BTreeMap::new();
+        for (i, (id, kind, pool)) in needs.iter().enumerate() {
+            if !assign(i, &needs, &mut chosen, &mut BTreeSet::new()) {
+                return Err(format!(
+                    "房间 {id} 的 {kind} 缺少不重复且适用的款式，当前匹配 {} 款。请检查 library.json 的候选限额、指定 ID、床型和目标模组。",
+                    pool.len()
+                ));
+            }
+        }
+        for (k, i) in chosen {
+            self.picks
+                .entry(needs[i].0.clone())
+                .or_default()
+                .insert(needs[i].1.clone(), k);
+        }
+        Ok(())
+    }
     pub fn check(&self) -> Res<()> {
         for k in self.by_theme.keys() {
             if !scenes::prefers(k, "welcome") {
                 return Err(format!("unknown furniture theme {k}"));
             }
         }
-        for p in self.by_theme.values().chain([&self.default]) {
+        for p in self
+            .by_theme
+            .values()
+            .chain(self.by_room.values())
+            .chain([&self.default])
+        {
             if let Some(x) = p.style.as_deref()
                 && x != "auto"
                 && !STYLES.contains(&x)
@@ -230,6 +511,9 @@ impl Config {
             t if style::neutral(t) => ("modern", 53),
             _ => ("warm", 84),
         };
+        let room = z.id.rsplit_once('.').map_or(z.id.as_str(), |v| v.0);
+        let personal = self.by_room.get(room);
+        let portrait = self.owners.get(room);
         let choice = over
             .style
             .as_ref()
@@ -240,19 +524,48 @@ impl Config {
             .as_ref()
             .or(base.purpose.as_ref())
             .filter(|v| *v != "auto");
+        let choice = personal
+            .and_then(|p| p.style.as_ref())
+            .filter(|s| *s != "auto")
+            .or(choice);
+        let purpose = personal
+            .and_then(|p| p.purpose.as_ref())
+            .filter(|s| *s != "auto")
+            .or(purpose);
+        let weights = over.weights.apply(base.weights.apply(Weights::default()));
         Context {
+            other_rooms: self
+                .picks
+                .iter()
+                .filter(|(id, _)| id.as_str() != room)
+                .flat_map(|(_, v)| v.values().copied())
+                .collect(),
+            preferred: self.picks.get(room).cloned().unwrap_or_default(),
+            interest: portrait.map(|p| p.interest.clone()),
             bed_size: self.bed_size(z),
             restrained: crate::style::neutral(typ),
             cafe: matches!(typ, "cafe" | "咖啡馆"),
-            style: choice.cloned().unwrap_or_else(|| sty.into()),
+            style: choice
+                .cloned()
+                .or_else(|| portrait.map(|p| p.style.clone()))
+                .unwrap_or_else(|| sty.into()),
             purpose: purpose.cloned(),
-            warmth: over.warmth.or(base.warmth).unwrap_or(heat),
-            weights: over.weights.apply(base.weights.apply(Weights::default())),
+            warmth: personal
+                .and_then(|p| p.warmth)
+                .or(over.warmth)
+                .or(base.warmth)
+                .or_else(|| portrait.map(|p| p.warmth))
+                .unwrap_or(heat),
+            weights: personal.map_or(weights, |p| p.weights.apply(weights)),
         }
     }
 }
 #[derive(Clone, Serialize)]
 pub struct Context {
+    #[serde(skip)]
+    pub other_rooms: BTreeSet<&'static str>,
+    pub preferred: BTreeMap<String, &'static str>,
+    interest: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bed_size: Option<crate::bedside::Size>,
     #[serde(skip)]
@@ -318,13 +631,24 @@ impl Context {
             && self
                 .purpose
                 .as_ref()
-                .is_some_and(|job| ALL[crate::library::base(key)].uses.get(job) == Some(&100))
+                .or(self.interest.as_ref())
+                .is_some_and(|job| {
+                    ALL.get(crate::library::base(key))
+                        .is_some_and(|m| m.uses.get(job) == Some(&100))
+                })
     }
     pub fn rate(&self, z: &Zone, key: &str, prior: usize) -> Rating {
         let p = ALL
             .get(crate::library::base(key))
             .unwrap_or_else(|| &DOLLS[key]);
-        let scene = p.scenes.get(&z.kind).copied().unwrap_or(15);
+        let online = crate::library::model(key);
+        let base_scene = p.scenes.get(&z.kind).copied().unwrap_or(15);
+        // Keep signed-off role suitability and the individual catalog
+        // evidence distinct. Sparse tags count only as a soft preference.
+        let scene = online.map_or(base_scene, |m| {
+            let evidence = m.scenes.get(&z.kind).copied().unwrap_or(45);
+            ((u16::from(base_scene) + u16::from(evidence)) / 2) as u8
+        });
         let purpose = if let Some(target) = &self.purpose {
             p.uses.get(target).copied().unwrap_or(0)
         } else {
@@ -335,7 +659,14 @@ impl Context {
                 .unwrap_or(if scene >= 70 { 70 } else { 20 })
         };
         let decor = p.uses.get("decor").copied().unwrap_or(0);
-        let online = crate::library::model(key);
+        let purpose = if self.purpose.is_none()
+            && decor > 0
+            && let Some(interest) = &self.interest
+        {
+            ((u16::from(purpose) * 2 + u16::from(*p.uses.get(interest).unwrap_or(&0))) / 3) as u8
+        } else {
+            purpose
+        };
         let warmth = 100 - online.map_or(p.warmth, |m| m.warmth).abs_diff(self.warmth);
         let style = online
             .and_then(|m| m.styles.get(&self.style))

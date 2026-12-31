@@ -123,7 +123,7 @@ pub fn sky(g: &Grid, p: P) -> f64 {
 
 pub fn target(theme: &str) -> f64 {
     match theme {
-        "study" | "reading" | "prep" | "cooking" | "presentation" => 0.045,
+        "kitchen" | "study" | "reading" | "prep" | "cooking" | "presentation" => 0.045,
         "sleep" | "conversation" | "dining" | "media" | "care" | "counter" => 0.03,
         "wash" | "laundry" | "circulation" => 0.012,
         _ => 0.02,

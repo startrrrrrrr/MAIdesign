@@ -22,7 +22,7 @@ PRIVATE = {"job", "jobs", "views", ".maidesign", "delivery", ".harness-probes",
            ".harness-private", "test-images", "test_images", "private-cache", "immersive_furniture"}
 EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".nbt", ".schem", ".litematic"}
 WIRE_INPUTS = ("curves.json","SVoxel_curves.schem")
-REPORTS = {"curves.json","svoxel_curves.audit.json","combined.recipe.json","last_lighting_failure.json","accepted.json", "review.json", "review.template.json", "requests.json"}
+REPORTS = {"wb.json","room_owners.json","pending_delivery.json","curves.json","svoxel_curves.audit.json","combined.recipe.json","last_lighting_failure.json","accepted.json", "review.json", "review.template.json", "requests.json"}
 TRIGGERS = ("gate_failure", "repeat_rework", "visual_defect", "new_typology", "complex_plan")
 GATES = {"base_hash_match", "patch_conflicts", "deterministic_replay", "final_structure_audit",
          "final_interior_audit", "final_lighting_audit", "geometry_consistent"}
@@ -66,7 +66,7 @@ def safe_text(s, limit=160):
 def private(path):
     p = Path(str(path).lower())
     return (bool(PRIVATE.intersection(p.parts)) or p.name in REPORTS
-            or p.suffix in EXTENSIONS or p.name.endswith(".nbt.gz"))
+            or p.suffix in EXTENSIONS or p.name.endswith((".nbt.gz",".regions.json")))
 
 
 def experience():
@@ -221,7 +221,7 @@ def guard():
 def check():
     count=guard()
     samples=[x+"/private.json" for x in PRIVATE]+["tmp/a"+x for x in EXTENSIONS]+[
-        "tmp/job/brief.md","tmp/views/a.txt","tmp/.harness-probes/C/design.json","tmp/a.nbt.gz",
+        "tmp/job/brief.md","tmp/views/a.txt","tmp/.harness-probes/C/design.json","tmp/a.nbt.gz","tmp/a.regions.json",
         *["tmp/"+r for r in REPORTS]]
     def git(*args, data=None):
         p=subprocess.run(["git","-c","safe.directory="+ROOT.as_posix(),"-C",str(ROOT),*args],
@@ -233,7 +233,7 @@ def check():
     rules = (ROOT if repo or source else ROOT/"source/MAIdesign")/".gitignore"
     ignore=set(rules.read_text(encoding="utf8").splitlines())
     required={d+"/" for d in PRIVATE-{"immersive_furniture"}} | {"*"+x for x in EXTENSIONS} | {
-        "**/"+x for x in REPORTS} | {"**/immersive_furniture/cache/", "*.nbt.gz"}
+        "**/"+x for x in REPORTS} | {"**/immersive_furniture/cache/", "*.nbt.gz","*.regions.json"}
     require(required<=ignore,"missing ignore rules "+repr(sorted(required-ignore)))
     if repo:
         matched=git("check-ignore","--no-index","-z","--stdin",data=("\0".join(samples)+"\0").encode())
@@ -285,6 +285,15 @@ def observed(report):
     require(report.get("ok") is True and GATES<=gates.keys() and all(v is True for v in gates.values())
             and report.get("unassigned_functions")==[] and a.get("preserved_structure") is True
             and a.get("vanilla_furniture")==0 and day.get("ok") is True,"hard gate not passed")
+    if "workbench" in report:
+        proof=report["workbench"]["proof"]
+        evidence=report.get("structure_verification",{})
+        require(proof["status"]=="ready" and proof["can_plan"] is True
+                and "recipe_sha256" not in report and "wireframe" not in report
+                and evidence.get("source")=="svoxel.regions.v1" and evidence.get("input_pair")==proof["pair_id"]
+                and evidence.get("outside_patch_unchanged") is True and evidence.get("round_trip") is True
+                and evidence.get("checked_coordinates")==math.prod(proof["size"])
+                and 0<evidence.get("written",0)<=evidence["checked_coordinates"],"missing WB structure evidence")
     facts=report.get("geometry")
     space=a.get("space")
     require(isinstance(facts,dict) and facts.get("schema")=="maidesign.geometry.v1"
@@ -329,6 +338,25 @@ def wire_inputs(job):
     return present
 
 
+def source_binding(job):
+    path=job/".maidesign/wb.json"
+    if not path.exists():
+        return None
+    require(path.resolve().is_relative_to(job.resolve()),"external WB selection")
+    state=read(path)
+    require(state.get("pending") is None,"incomplete WB selection")
+    if not state.get("selected"):
+        return None
+    proof=state["proof"]
+    require(proof.get("status")=="ready" and proof.get("can_plan") is True and not wire_inputs(job),
+            "WB input is preview-only or mixed with wireframe")
+    return {"files":state["selected"],"proof":proof}
+
+
+def source_files(job):
+    return ("brief.md","design.json",".maidesign/wb.json" if source_binding(job) else "recipe.json")
+
+
 def observations(path,r):
     # Do not trust arbitrary filesystem paths in a receipt.
     require(path.name=="accepted.json" and path.parent.name==".maidesign","expected .maidesign/accepted.json")
@@ -337,7 +365,14 @@ def observations(path,r):
     wire=r.get("wireframe",{}).get("input")
     require(wire_inputs(job)==({wire["source"]:wire["sha256"]} if wire else {}),
             "changed wireframe input")
-    for file,field in (("design.json","design_sha256"),("brief.md","brief_sha256"),("recipe.json","recipe_sha256")):
+    binding=source_binding(job)
+    require(binding==r.get("workbench"),"changed WB binding")
+    inputs=[("design.json","design_sha256"),("brief.md","brief_sha256")]
+    if binding:
+        require("recipe_sha256" not in r and not wire,"unexpected recipe or wireframe")
+    else:
+        inputs.append(("recipe.json","recipe_sha256"))
+    for file,field in inputs:
         sha=(r if file=="recipe.json" else proof)[field]
         require(digest((job/file).read_bytes())==sha,"stale "+file)
     notes={}
@@ -390,7 +425,8 @@ def compare(a,b):
         problems.append("changed geometry rules")
     if a.get("wireframe")!=b.get("wireframe"):
         problems.append("changed wireframe")
-    for k in ["tool_version","base_hash","recipe_sha256","rooms","clusters"]:
+    source="workbench" if "workbench" in a or "workbench" in b else "recipe_sha256"
+    for k in ["tool_version","base_hash",source,"rooms","clusters"]:
         same(a,b,k)
     for k in ["building_type","brief_sha256","policy_sha256"]:
         same(a.get("harness",{}),b.get("harness",{}),k)
@@ -493,7 +529,9 @@ def verify_probe_pair(a, candidate):
     baseline=work.parent.parent
     for p in (baseline,a,candidate):
         require(wire_inputs(p)==manifest["baseline"].get("wireframe",{}),"changed wireframe "+p.name)
-    for file in ("brief.md","design.json","recipe.json"):
+        require(source_files(p)==source_files(baseline),"changed input mode")
+    for file in source_files(baseline):
+        require(file in manifest["baseline"],"different baseline input")
         expected=manifest["baseline"][file]
         require(digest((baseline/file).read_bytes())==expected,"changed baseline "+file)
         for p in (a,candidate):
@@ -507,7 +545,7 @@ def verify_probe_pair(a, candidate):
 def prepare(job,trigger,b,c):
     job=job.resolve(strict=True)
     require(trigger in TRIGGERS and (b or c),"trigger and one or two independent patches required")
-    src={f:(job/f).read_bytes() for f in ("brief.md","design.json","recipe.json")}
+    src={f:(job/f).read_bytes() for f in source_files(job)}
     d=loads(src["design.json"])
     require(d.get("immersive_media",True) is True and "immersive_furniture" in d["quality"]["mods"],
             "keep immersive furniture enabled")
@@ -536,9 +574,9 @@ def prepare(job,trigger,b,c):
         else:
             require(key=="furniture_preferences" and isinstance(value,dict) and len(value)==1,"C only accepts preferences")
             scope,opts=next(iter(value.items()))
-            require(scope in {"default","by_theme"} and isinstance(opts,dict) and len(opts)==1,"one preference scope")
+            require(scope in {"default","by_theme","by_room"} and isinstance(opts,dict) and len(opts)==1,"one preference scope")
             target=candidate.setdefault(key,{}).setdefault(scope,{})
-            if scope=="by_theme":
+            if scope in {"by_theme","by_room"}:
                 theme,opts=next(iter(opts.items()))
                 target=target.setdefault(theme,{})
             require(isinstance(opts,dict) and len(opts)==1 and set(opts)<={"style","purpose","warmth","weights"},
@@ -564,6 +602,9 @@ def prepare(job,trigger,b,c):
         for label,design in variants.items():
             child=work/label
             child.mkdir()
+            if ".maidesign/wb.json" in src:
+                (child/".maidesign").mkdir()
+                (child/".maidesign/wb.json").write_bytes(src[".maidesign/wb.json"])
             (child/"brief.md").write_bytes(src["brief.md"])
             (child/"design.json").write_bytes(dump(design).encode())
             manifest["variants"][label]=digest((child/"design.json").read_bytes())

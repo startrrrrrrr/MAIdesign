@@ -697,6 +697,7 @@ pub struct Model {
     pub slot: &'static str,
     pub render: Value,
     pub styles: BTreeMap<String, u8>,
+    pub scenes: BTreeMap<String, u8>,
     pub warmth: u8,
     pub explicit: bool,
 }
@@ -758,7 +759,42 @@ fn catalog_role(r: &Row) -> Option<&'static str> {
     ]) {
         return None;
     }
+    if r.category == "床"
+        && r.tags.iter().any(|t| t == "can_sleep")
+        && !has(&["sofa", "bunk", "沙发", "上下铺"])
+    {
+        return Some("bed");
+    }
+    if matches!(r.category.as_str(), "桌几" | "书桌")
+        && r.group == "桌椅与床榻"
+        && has(&["desk", "table", "书桌", "餐桌", "写字台", "长桌"])
+        && !has(&[
+            "coffee",
+            "bedside",
+            "nightstand",
+            "end table",
+            "side table",
+            "table lamp",
+            "pool table",
+            "counter",
+            "table set",
+            "height",
+            "tall",
+            "茶几",
+            "边桌",
+            "床头",
+            "工作台",
+        ])
+    {
+        return Some("table");
+    }
     if let Some(key) = classify(&r.name, &r.group) {
+        // "Chair" is also common in names of actual lounge seats.
+        if key == "willow"
+            && (r.category == "沙发" || has(&["кресло", "扶手椅", "躺椅", "bergère", "fauteuil"]))
+        {
+            return Some("armchair");
+        }
         return Some(key);
     }
     Some(match r.category.as_str() {
@@ -912,8 +948,15 @@ fn role(pin: &Pin, row: Option<&Row>, size: [i32; 3]) -> Res<&'static str> {
     if slot == "wc" && size[1] == 1 {
         slot = "compact_wc";
     }
-    if slot == "bed" && size[0] == 2 {
-        slot = "single_bed";
+    if matches!(slot, "bed" | "single_bed") {
+        slot = match size {
+            [2, 1, 4] => "single_bed",
+            [3, 1, 4] => "quilt_bed",
+            _ => slot,
+        }
+    }
+    if slot == "table" && size != [2, 1, 1] {
+        return Err("table needs the two-cell desk or dining support footprint".into());
     }
     if slot == "sofa" && size[0] == 4 {
         slot = "settee";
@@ -1081,6 +1124,7 @@ fn inspect(pin: &Pin, f: &Fields, row: Option<&Row>) -> Res<Model> {
         asset,
         slot,
         render,
+        scenes: row.map(|r| r.scenes.clone()).unwrap_or_default(),
         styles,
         warmth,
         explicit: false,
@@ -1228,7 +1272,7 @@ impl Default for Policy {
             mode: "auto".into(),
             ids: vec![],
             max_downloads: 6,
-            max_candidates: 12,
+            max_candidates: 24,
             revision: 0,
         }
     }
@@ -1316,7 +1360,7 @@ fn available(slot: &str, rooms: &[layout::Room], d: &Design) -> bool {
                 && (scenes::feature(slot).is_none() || r.zones[0].id == z.id)
                 && match slot {
                     "armchair" | "sofa" | "bed" => !warm,
-                    "linen_chair" | "linen_sofa" | "linen_armchair" => warm,
+                    "linen_chair" | "linen_sofa" | "linen_armchair" | "quilt_bed" => warm,
                     _ => true,
                 }
         })
@@ -1355,7 +1399,7 @@ fn shortlist(rows: &[Row], rooms: &[layout::Room], d: &Design, p: &Policy) -> Re
             "armchair" => &["armchair", "linen_armchair"],
             "willow" => &["willow", "linen_chair"],
             "plant" | "flowers" => &["plant", "flowers"],
-            "bed" => &["bed", "single_bed"],
+            "bed" | "single_bed" => &["bed", "quilt_bed", "single_bed"],
             _ => std::slice::from_ref(&slot),
         };
         let Some(slot) = variants
@@ -1387,9 +1431,77 @@ fn shortlist(rows: &[Row], rooms: &[layout::Room], d: &Design, p: &Policy) -> Re
         scored.push((!cached, std::cmp::Reverse(score), row.id, slot));
     }
     scored.sort();
+    // Reserve a real alternative for each room before general accents fill
+    // the lock. Cached model headers refine size and interaction requirements.
+    let mut inspected = BTreeMap::<u32, Option<&str>>::new();
+    let mut chosen = order.iter().copied().collect::<BTreeSet<_>>();
+    for room in rooms {
+        let mut needs = BTreeSet::new();
+        for z in &room.zones {
+            let pref = d.furniture_preferences.resolve(&d.building_type, z);
+            for &(family, _) in scenes::required(&z.kind) {
+                if !matches!(family, "bed" | "table" | "seating") || !needs.insert(family) {
+                    continue;
+                }
+                let target = if family == "bed" {
+                    match pref.bed_size {
+                        Some(crate::bedside::Size::Single) => "single_bed",
+                        _ if crate::aesthetic::cozy(&d.building_type, &room.kind) => "quilt_bed",
+                        _ => "bed",
+                    }
+                } else {
+                    family
+                };
+                let mut candidates = scored
+                    .iter()
+                    .filter(|(_, _, id, slot)| {
+                        !chosen.contains(id) && scenes::family(slot) == family
+                    })
+                    .collect::<Vec<_>>();
+                candidates.sort_by_cached_key(|&&(uncached, _, id, _)| {
+                    let row = &rows[rows.binary_search_by_key(&id, |r| r.id).unwrap()];
+                    let usage = match (family, z.kind.as_str(), row.category.as_str()) {
+                        ("seating", _, "椅凳") => 0,
+                        ("seating", _, _) => 1,
+                        ("table", "dining" | "conference", "书桌") => 2,
+                        ("table", "study" | "reading", "桌几") => 1,
+                        _ => 0,
+                    };
+                    (
+                        uncached,
+                        usage,
+                        std::cmp::Reverse(row.styles.get(pref.style_name()).copied().unwrap_or(45)),
+                        scenes::rank(d.layout_seed ^ u64::from(id), &room.id),
+                    )
+                });
+                for &(uncached, _, id, _) in candidates.into_iter().take(128) {
+                    if !uncached {
+                        let slot = inspected.entry(id).or_insert_with(|| {
+                            let (pin, f, _) = obtain(id, true, false).ok()?;
+                            let row = lookup(rows, &pin)?;
+                            require_target(&f, d).ok()?;
+                            role(&pin, Some(row), occupied_size(&f).ok()?).ok()
+                        });
+                        let Some(k) = *slot else { continue };
+                        if !(k == target || (family == "seating" && scenes::family(k) == family))
+                            || !available(k, std::slice::from_ref(room), d)
+                        {
+                            continue;
+                        }
+                    }
+                    chosen.insert(id);
+                    order.push(id);
+                    break;
+                }
+            }
+        }
+    }
     let mut seen = BTreeSet::new();
     let mut rest = vec![];
     for (_, _, id, slot) in scored {
+        if chosen.contains(&id) {
+            continue;
+        }
         if seen.insert(slot) {
             order.push(id);
         } else {
@@ -1632,6 +1744,81 @@ pub fn placements(result: &Path) -> Res<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Run explicitly, in its own process, with the packaged index next to
+    // the test binary. This exercises the catalog without building a scene.
+    #[test]
+    #[ignore = "requires the complete offline library and a fresh process"]
+    fn two_owner_catalog_matching() {
+        let rows = index().unwrap();
+        let rooms = ["A", "B"]
+            .into_iter()
+            .map(|id| layout::Room {
+                id: id.into(),
+                kind: "bedroom".into(),
+                level: 0,
+                b: [0, 1, 0, 9, 4, 19],
+                cells: Default::default(),
+                zones: ["sleep", "study"]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, kind)| {
+                        let z = 10 * i as i32;
+                        layout::Zone {
+                            id: format!("{id}.{i}"),
+                            kind: kind.into(),
+                            b: [0, 1, z, 9, 4, z + 9],
+                            cells: (0..10)
+                                .flat_map(|x| (z..z + 10).map(move |a| [x, 1, a]))
+                                .collect(),
+                        }
+                    })
+                    .collect(),
+            })
+            .collect::<Vec<_>>();
+        let mut d = Design {
+            layout_seed: 44,
+            furniture_preferences: serde_json::from_value(
+                json!({"by_room":{"A":{"style":"country"},"B":{"style":"classic"}}}),
+            )
+            .unwrap(),
+            ..Design::default()
+        };
+        d.furniture_preferences
+            .personalize(&rooms, "residential", 44)
+            .unwrap();
+        let policy = Policy {
+            mode: "offline".into(),
+            ..Policy::default()
+        };
+        let lock = select(&policy, &rows, &rooms, &d, String::new()).unwrap();
+        let active = lock
+            .pins
+            .iter()
+            .map(|p| {
+                (
+                    format!("community_{}", p.id),
+                    inspect(p, &restore(p).unwrap(), lookup(&rows, p)).unwrap(),
+                )
+            })
+            .collect();
+        assert!(ACTIVE.set(active).is_ok());
+        let prefs = &mut d.furniture_preferences;
+        prefs.allocate(&rooms, "residential", 44).unwrap();
+        eprintln!("picks: {:?}", prefs.picks);
+        for family in ["bed", "table", "seating"] {
+            let a = prefs.picks["A"][family];
+            let b = prefs.picks["B"][family];
+            assert_ne!(a, b);
+            assert!(model(a).is_some() || model(b).is_some());
+            assert!(
+                prefs
+                    .resolve("residential", &rooms[1].zones[1])
+                    .other_rooms
+                    .contains(&a)
+            );
+        }
+    }
+
     #[test]
     fn never_turn_queries_into_paths() {
         assert!(valid_id(0).is_err());
@@ -1658,6 +1845,15 @@ mod tests {
         f.insert("ContentID".into(), V::Int(-1));
         assert_eq!(identity(&pin, &f), Ok(-1));
         assert!(inspect(&pin, &f, None).is_err());
+    }
+    #[test]
+    fn lounge_chair_cannot_be_a_bedroom_desk_seat() {
+        let (_, mut row, _) = sample();
+        row.category = "沙发".into();
+        row.name = "Chair Кресло".into();
+        let k = catalog_role(&row).unwrap();
+        assert!(!scenes::task_chair(k));
+        assert!(!scenes::allows("bedroom", "study", k));
     }
     fn sample() -> (Pin, Row, Fields) {
         let pin = Pin {

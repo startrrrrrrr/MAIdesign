@@ -104,7 +104,10 @@ pub fn meal_audit(theme: &str, items: &[(&str, P, usize)]) -> Res<Vec<Value>> {
         return Ok(vec![]);
     };
     let mut result = vec![];
-    for &(base, p, n) in items.iter().filter(|i| i.0 == rule.base) {
+    for &(base, p, n) in items
+        .iter()
+        .filter(|i| crate::library::base(i.0) == rule.base)
+    {
         let at = |x| {
             items
                 .iter()
@@ -310,11 +313,11 @@ pub fn selection(
     let mut choices = RULES
         .iter().chain(crate::library::entries().map(|(k,m)|(k,&RULES[m.slot])))
         .filter(|(k, _)| {
-            (family(k)!="bed" || crate::bedside::Size::of(k)==scoring.bed_size)
+            !scoring.other_rooms.contains(k.as_str()) && (family(k)!="bed" || crate::bedside::Size::of(k)==scoring.bed_size)
                 && allows(&r.kind, &z.kind, k) && crate::decor::tier(&z.kind,k,scoring.restrained)!="forbidden" && eligible_feature(k,warm,plush) && (feature(k).is_none() || z.id==r.zones[0].id)
                 && !(z.kind == "sleep"
                     && (r.zones.len() > 1 || z.cells.len() < 56)
-                    && (task_chair(k) || *k == "table"))
+                    && (task_chair(k) || crate::library::base(k) == "table"))
                 && match crate::library::base(k) {
                     "doll" => plush,
                     "pc" => {
@@ -349,7 +352,7 @@ pub fn selection(
     } else {
         vec![]
     };
-    json!({"selection_order":["zone","required_families","free_space","decor"],"max_decor":crate::decor::quota(&z.kind,z.cells.len(),scoring.restrained),"scoring":scoring,"bedside":scoring.bed_size.map(crate::bedside::Size::brief),"doll_choices":variants,"choices":choices,"required_families":required(&z.kind),"walkable_percent":bounds(&z.kind),"minimum_raised_details":minimum(&z.kind,z.cells.len()),
+    json!({"selection_order":["room_owner","zone","required_families","free_space","decor"],"max_decor":crate::decor::quota(&z.kind,z.cells.len(),scoring.restrained),"scoring":scoring,"bedside":scoring.bed_size.map(crate::bedside::Size::brief),"doll_choices":variants,"choices":choices,"required_families":required(&z.kind),"walkable_percent":bounds(&z.kind),"minimum_raised_details":minimum(&z.kind,z.cells.len()),
         "doll_target":if plush {doll_target(z.cells.len())} else {0},
         "desk_and_chair_only":r.kind=="bedroom","no_seating":r.kind=="kitchen"})
 }
@@ -406,7 +409,7 @@ pub fn audit(
             {
                 return Err(format!("{}: blocked refrigerator at {p:?}", z.id));
             }
-            if key == "table" {
+            if crate::library::base(key) == "table" {
                 desks.push((p, n));
             }
             if task_chair(key) {

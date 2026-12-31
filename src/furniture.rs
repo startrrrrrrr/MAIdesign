@@ -221,7 +221,55 @@ impl<'a> Set<'a> {
         }
         keys
     }
+    fn room_piece(&mut self, key: &'static str, role: &'static str, center: P, n: usize) -> bool {
+        let family = scenes::family(key);
+        let target = self.variant(key);
+        let mut pool = scenes::models()
+            .filter(|&k| {
+                if self.scoring.other_rooms.contains(k) {
+                    return false;
+                }
+                if family == "seating" {
+                    return scenes::task_chair(k)
+                        && match crate::library::base(k) {
+                            "linen_chair" => self.cozy,
+                            _ => !self.cozy || crate::library::model(k).is_some(),
+                        };
+                }
+                crate::library::base(k) == target
+            })
+            .collect::<Vec<_>>();
+        let pair = self
+            .objects
+            .iter()
+            .find(|o| scenes::family(o.key) == family)
+            .map(|o| o.key);
+        pool.sort_by_cached_key(|&k| {
+            let rating = self.scoring.rate(self.z, k, 0).score_100;
+            (
+                Some(k) != pair,
+                self.scoring
+                    .preferred
+                    .get(family)
+                    .is_some_and(|&pick| pick != k),
+                crate::library::priority(k) != 0,
+                std::cmp::Reverse(
+                    rating
+                        + if crate::library::model(k).is_some() {
+                            900
+                        } else {
+                            0
+                        },
+                ),
+                scenes::rank(self.seed, k),
+            )
+        });
+        pool.into_iter().any(|k| self.exact(k, role, center, n))
+    }
     fn place(&mut self, key: &'static str, role: &'static str, center: P, n: usize) -> bool {
+        if matches!(scenes::family(key), "bed" | "seating" | "table") {
+            return self.room_piece(key, role, center, n);
+        }
         if matches!(key, "plant" | "flowers" | "vine" | "tower") {
             let layer = media::get(key).unwrap().layer.as_str();
             return self
@@ -229,30 +277,16 @@ impl<'a> Set<'a> {
                 .into_iter()
                 .any(|k| self.exact(k, role, center, n));
         }
-        if matches!(
-            key,
-            "sofa" | "armchair" | "bed" | "single_bed" | "chair" | "willow" | "reed"
-        ) {
+        if matches!(key, "sofa" | "armchair") {
             let role_key = self.variant(key);
             let mut pool = crate::library::entries()
-                .filter(|(_, m)| {
-                    m.slot == role_key
-                        || (matches!(key, "chair" | "willow" | "reed")
-                            && (m.slot == "willow" || (self.cozy && m.slot == "linen_chair")))
-                })
+                .filter(|(_, m)| m.slot == role_key)
                 .map(|(k, _)| k.as_str())
                 .collect::<Vec<_>>();
             pool.sort_by_cached_key(|&k| self.decor_order(k));
             if pool.into_iter().any(|k| self.exact(k, role, center, n)) {
                 return true;
             }
-        }
-        if matches!(key, "chair" | "willow" | "reed") && !self.cozy {
-            return self
-                .ranked("floor", Some("seating"))
-                .into_iter()
-                .filter(|&k| crate::library::base(k) != "linen_chair")
-                .any(|k| self.exact(k, role, center, n));
         }
         if matches!(
             key,
@@ -284,6 +318,9 @@ impl<'a> Set<'a> {
                     && Piece::centered(t.key, center, n).p == t.p
             })
             .map_or(key, |t| t.key);
+        if self.scoring.other_rooms.contains(key) {
+            return self.reject("model_used_in_other_room");
+        }
         if !scenes::allows(&self.room.kind, &self.z.kind, key)
             || crate::decor::tier(&self.z.kind, key, self.scoring.restrained) == "forbidden"
         {
@@ -1092,7 +1129,7 @@ impl<'a> Set<'a> {
             .objects
             .clone()
             .into_iter()
-            .filter(|o| o.key == rule.base)
+            .filter(|o| crate::library::base(o.key) == rule.base)
         {
             pairs.sort_by_cached_key(|&(a, b)| {
                 let roll = self.draw(a, top.p, top.n) ^ scenes::rank(self.seed, b);
@@ -2289,15 +2326,23 @@ pub fn furnish_lit(
     let mut summaries = BTreeMap::<String, usize>::new();
     let thresholds = rugs::thresholds(s, rooms, q.map(|q| q.entry));
     let base_seed = scenes::rank(layout_seed, &s.manifest["seed"].to_string());
-    let mut history = BTreeMap::new();
+    let mut history = BTreeMap::<&'static str, usize>::new();
     let mut layouts = BTreeMap::<&str, BTreeSet<crate::decor::Signature>>::new();
     for r in rooms {
         let palette = crate::aesthetic::finishes(s, r, typ)?;
+        let previous = history
+            .keys()
+            .copied()
+            .filter(|k| matches!(scenes::family(k), "bed" | "seating" | "table"))
+            .collect::<BTreeSet<&str>>();
         let mut walk = r.cells.clone();
         let mut access = Cells::new();
         for z in &r.zones {
             let seed = scenes::rank(base_seed, &z.id);
-            let scoring = config.resolve(typ, z);
+            let mut scoring = config.resolve(typ, z);
+            if q.is_some() {
+                scoring.other_rooms.extend(previous.iter().copied());
+            }
             let request = Brief {
                 reserved: reserved.clone(),
                 previous: std::sync::Arc::new(

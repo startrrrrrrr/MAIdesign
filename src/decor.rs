@@ -155,7 +155,7 @@ pub fn carrier(theme: &str, key: &str, base: &str) -> bool {
     }
     let k = crate::library::base(key);
     if let Some(rule) = scenes::meal(theme)
-        && base == rule.base
+        && crate::library::base(base) == rule.base
     {
         return rule.low.contains(&k) || rule.high.contains(&k);
     }

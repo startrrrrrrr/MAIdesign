@@ -773,3 +773,153 @@ fn wall_and_display_require_a_front_observer() {
         assert!(verify([front[0], y, k + 4]).is_err());
     }
 }
+
+#[test]
+fn reserved_names_and_prefilled_kitchen_do_not_change_other_programs() {
+    use contract::Volume;
+    let b = [0, 0, 0, 15, 5, 4];
+    let mut g = Grid::empty(b);
+    for x in 0..16 {
+        for z in 0..5 {
+            g.put([x, 0, z], "minecraft:stone").unwrap();
+        }
+    }
+    let mut s = Shell {
+        grid: g,
+        manifest: json!({}),
+        anchors: vec![],
+        openings: vec![],
+        protected: vec![],
+        reserved: vec![Volume {
+            kind: "interior".into(),
+            volume_id: Some("upstairs_bedroom".into()),
+            bounds: b,
+        }],
+    };
+    assert!(s.writable([0, 1, 0]));
+    s.reserved[0].volume_id = Some("stairs".into());
+    assert!(s.writable([0, 1, 0]));
+    s.reserved[0].kind = "stairwell".into();
+    assert!(!s.writable([0, 1, 0]));
+    s.reserved[0].kind = "interior".into();
+    let specs = (0..4)
+        .map(|i| layout::RoomSpec {
+            id: format!("r{i}"),
+            bounds: [4 * i, 1, 0, 4 * i + 3, 4, 4],
+            function: (i == 3).then(|| "kitchen".into()),
+        })
+        .collect::<Vec<_>>();
+    let rooms = layout::plan(&s, "residential", &specs).unwrap();
+    assert!(layout::missing("residential", &rooms).unwrap().is_empty());
+    assert_eq!(rooms[0].kind, "living");
+    for key in [media::MAIN, media::PROXY] {
+        s.grid
+            .put([2, 1, 2], &format!("{key}facing=south]"))
+            .unwrap();
+        assert!(!style::wall(&s.grid, [2, 1, 2]));
+    }
+}
+#[test]
+fn mirrored_accents_do_not_depend_on_integer_rounding() {
+    let mut rows = vec!["BBBBBBTTTT".to_owned(); 10];
+    rows[0] = "BBBBBBAAAA".into();
+    rows[1] = "BBBBBBAATT".into();
+    rows[4] = "BBBBBBAAAA".into();
+    for _ in 0..4 {
+        let review = aesthetic::review_grid(&json!({"color_grid":rows})).unwrap();
+        assert!(
+            review["accent_centres"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|x| x.as_f64().unwrap().fract() != 0.))
+        );
+        rows = (0..10)
+            .map(|x| {
+                rows.iter()
+                    .rev()
+                    .map(|s| s.as_bytes()[x] as char)
+                    .collect::<String>()
+            })
+            .collect();
+    }
+}
+#[test]
+fn portraits_precede_picks_and_do_not_share_required_models() {
+    let rooms = (0..2)
+        .map(|i| {
+            let id = format!("r{i}");
+            layout::Room {
+                id: id.clone(),
+                kind: "bedroom".into(),
+                b: [0; 6],
+                cells: Default::default(),
+                level: 0,
+                zones: vec![layout::Zone {
+                    id: format!("{id}.1"),
+                    kind: "sleep".into(),
+                    b: [0; 6],
+                    cells: Default::default(),
+                }],
+            }
+        })
+        .collect::<Vec<_>>();
+    let mut prefs: scoring::Config =
+        serde_json::from_value(json!({"by_room":{"r0":{"style":"country"}}})).unwrap();
+    prefs.personalize(&rooms, "residential", 44).unwrap();
+    let portraits = json!(prefs.owners);
+    assert_ne!(portraits["r0"]["interest"], portraits["r1"]["interest"]);
+    assert_eq!(
+        prefs
+            .resolve("residential", &rooms[0].zones[0])
+            .style_name(),
+        "country"
+    );
+    prefs.personalize(&rooms, "residential", 44).unwrap();
+    assert_eq!(portraits, json!(prefs.owners));
+    // Both demand a single bed, and a bundled-only environment has just one.
+    assert!(
+        prefs
+            .allocate(&rooms, "residential", 44)
+            .unwrap_err()
+            .contains("bed")
+    );
+}
+
+#[test]
+fn personal_interest_changes_decoration_ranking() {
+    let zone = layout::Zone {
+        id: "f/one.1".into(),
+        kind: "reading".into(),
+        b: [0; 6],
+        cells: Default::default(),
+    };
+    let room = layout::Room {
+        id: "f/one".into(),
+        kind: "bedroom".into(),
+        level: 0,
+        b: zone.b,
+        cells: Default::default(),
+        zones: vec![zone],
+    };
+    let mut prefs = scoring::Config::default();
+    prefs
+        .personalize(std::slice::from_ref(&room), "residential", 44)
+        .unwrap();
+    let z = &room.zones[0];
+    let mut scores = |target: &str| {
+        prefs.owners.get_mut(&room.id).unwrap().interest = target.into();
+        let c = prefs.resolve("residential", z);
+        (
+            c.rate(z, "wall_lute", 0).score_100,
+            c.rate(z, "book_stack", 0).score_100,
+        )
+    };
+    let music = scores("music");
+    let books = scores("reading");
+    assert!(music.0 > books.0 && books.1 > music.1);
+}

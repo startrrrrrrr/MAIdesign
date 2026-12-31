@@ -1,6 +1,6 @@
 //! Dot's public delivery gate. Preview generation and visual judgement stay with Dot.
 use crate::{
-    Design, Mode, Res, Shell, config, digest::sha256_bytes_hex as hash, finish,
+    Design, Mode, Res, Shell, config, digest::sha256_bytes_hex as hash, finish_shell,
     io_guard::read_file_bounded, layout, read_json, style,
 };
 use clap::{Args, ValueEnum};
@@ -61,7 +61,7 @@ fn atomic(p: &Path, bytes: &[u8], replace: bool) -> Res<()> {
     .map_err(|e| e.to_string())?;
     Ok(())
 }
-fn store(p: &Path, v: &Value) -> Res<()> {
+pub(crate) fn store(p: &Path, v: &Value) -> Res<()> {
     atomic(
         p,
         &serde_json::to_vec_pretty(v).map_err(|e| e.to_string())?,
@@ -281,11 +281,27 @@ fn exterior(job: &Path, base: &Path, d: &Design) -> Res<Request> {
         return Err("brief.md is empty".into());
     }
     let intent = style::intent(&d.building_type)?;
-    let key = digest(&json!(["mc-look-v2", brief, d.building_type, intent]));
+    let wb = crate::pair::active(job)?;
+    let binding = wb.as_ref().map(|v| &v.proof);
+    let key = digest(&json!([
+        "mc-look-v3",
+        brief,
+        d.building_type,
+        intent,
+        binding
+    ]));
     let prompt = format!(
         "先画一张 Minecraft 方块尺度的完整建筑外观设计图，展示体量、入口、屋顶、层高、门窗、庭院与主材关系。主要起居、读写和备餐区安排能看见天空的侧窗，进深大时优先双向采光，结合屋檐遮阳和高窗保护卫浴隐私。建筑用途 {}，风格 {}。{}",
         d.building_type, intent, brief
     );
+    let prompt = if let Some(wb) = wb {
+        format!(
+            "仅按已交接的 WB 原稿复核并绘制外观，保留全部结构、洞口和分区。来源 {}，配对 {}。{prompt}",
+            wb.files, wb.proof
+        )
+    } else {
+        prompt
+    };
     Ok(Request::new(
         base,
         key,
@@ -452,8 +468,15 @@ fn interiors(
         if plush {
             checks.push("doll_support");
         }
+        let owner = d
+            .furniture_preferences
+            .owners
+            .get(&r.id)
+            .map_or("", |p| p.description.as_str());
+        checks.push("matches_room_owner");
+        checks.push("distinct_room_furniture");
         frames.push(Frame{slot:format!("room-{:03}",i+1),
-            prompt:format!("单独画一张 Minecraft 板块内部人视设计图，房间 {}，组团 {}。家具、地毯、壁饰和小摆件全部采用 Immersive Furniture。体现 {}，保留窗前、中心锚点和使用面。以素净大面衬托局部焦点，展示台面、壁饰、绿植、吊灯和合适的功能设施。普通板块基底、主题、点缀按60/30/10，地沉墙明顶轻。{scene}{fabric}{figures}先定板块与子板块，再排必需品，最后在余位选装饰。按 fit、admission 和承托面调整，不套模板。整段空墙可考虑壁炉或景缸，单格可放乐器或盆栽，空台面按用途选积木、卷巾或文具。柜位、窗帘、台面陈设可错落。挂画优先平视高度，高挂须在高柜上方，吊植让开预留灯位及其下一格。按 space_intent 的窗前净空、入口、通往各门的路线和活动区组织。柜体优先背靠实墙，避开窗和主通道。逐件标明可走到的使用面或接近位置，挂画、花艺和摆件要能从可达站位看到。同一板块最多选一个合适的专题主景，也可留空。鱼缸、壁炉、乐器、玩具等按场景选用，禁止堆齐。高柜旁用中高植株和矮柜形成起伏，相邻房间变换叶形、花器和吊植。每张台面留净至少四成。只按已有家具和门洞铺毯，不补无归属的毯。门垫顺门宽，水槽和设备垫只在正面。推门见焦点，通行绕开视锥，普通组团主件占地30%到45%，遵守各组团可通行面积区间。窗帘与侧滑门只靠真实洞口旁的实墙。书桌和操作面优先侧采光，避免高柜挡窗或电视正对亮窗。高低轮廓、桌面花艺、落地植物和顶面垂藤，桌面至少留40%净空。点缀色两至三处呼应。过渡空间保持通畅。",layout::room_value(r),json!(groups),intent),
+            prompt:format!("{owner} 先读主人设定，同组桌椅成套，同栋不同房间分别选不同款的桌、椅和床。单独画一张 Minecraft 板块内部人视设计图，房间 {}，组团 {}。家具、地毯、壁饰和小摆件全部采用 Immersive Furniture。体现 {}，保留窗前、中心锚点和使用面。以素净大面衬托局部焦点，展示台面、壁饰、绿植、吊灯和合适的功能设施。普通板块基底、主题、点缀按60/30/10，地沉墙明顶轻。{scene}{fabric}{figures}先定板块与子板块，再排必需品，最后在余位选装饰。按 fit、admission 和承托面调整，不套模板。整段空墙可考虑壁炉或景缸，单格可放乐器或盆栽，空台面按用途选积木、卷巾或文具。柜位、窗帘、台面陈设可错落。挂画优先平视高度，高挂须在高柜上方，吊植让开预留灯位及其下一格。按 space_intent 的窗前净空、入口、通往各门的路线和活动区组织。柜体优先背靠实墙，避开窗和主通道。逐件标明可走到的使用面或接近位置，挂画、花艺和摆件要能从可达站位看到。同一板块最多选一个合适的专题主景，也可留空。鱼缸、壁炉、乐器、玩具等按场景选用，禁止堆齐。高柜旁用中高植株和矮柜形成起伏，相邻房间变换叶形、花器和吊植。每张台面留净至少四成。只按已有家具和门洞铺毯，不补无归属的毯。门垫顺门宽，水槽和设备垫只在正面。推门见焦点，通行绕开视锥，普通组团主件占地30%到45%，遵守各组团可通行面积区间。窗帘与侧滑门只靠真实洞口旁的实墙。书桌和操作面优先侧采光，避免高柜挡窗或电视正对亮窗。高低轮廓、桌面花艺、落地植物和顶面垂藤，桌面至少留40%净空。点缀色两至三处呼应。过渡空间保持通畅。",layout::room_value(r),json!(groups),intent),
             checks});
     }
     if !wire.is_null() {
@@ -516,7 +539,7 @@ fn snapshot(dir: &Path) -> Res<Value> {
     }
     Ok(id)
 }
-fn artifact(path: &Path, raw: &[u8], previous: &Path, check: bool) -> Res<()> {
+fn artifact(path: &Path, raw: &[u8], previous: &Path, check: bool, report: &Value) -> Res<()> {
     if path.extension().and_then(|v| v.to_str()) != Some("schem") {
         return Err("output must be one .schem".into());
     }
@@ -529,6 +552,11 @@ fn artifact(path: &Path, raw: &[u8], previous: &Path, check: bool) -> Res<()> {
         }
     } else {
         let exists = path.try_exists().map_err(io)?;
+        let journal = previous.with_file_name("pending_delivery.json");
+        let pending = json!({"output":path,"sha256":hash(raw),"report_sha256":digest(report)});
+        if exists && read_json(&journal).is_ok_and(|saved| saved == pending) && read(path)? == raw {
+            return Ok(());
+        }
         if exists {
             let prior =
                 read_json(previous).map_err(|_| "refusing to overwrite an unrelated file")?;
@@ -536,6 +564,7 @@ fn artifact(path: &Path, raw: &[u8], previous: &Path, check: bool) -> Res<()> {
                 return Err("existing schematic was changed or belongs to a different job".into());
             }
         }
+        store(&journal, &pending)?;
         atomic(path, raw, exists)?;
     }
     if read(path)? != raw {
@@ -616,7 +645,16 @@ pub fn execute(args: Job) -> Res<Value> {
     }
     let approved = ext.inspect(false, &mut seen)?;
     let recipe = job.join("recipe.json");
-    let recipe_hash = hash(&read(&recipe)?);
+    let wb = crate::pair::active(&job)?;
+    let binding = wb
+        .as_ref()
+        .map(|v| json!({"files":v.files,"proof":v.proof}));
+    let paired = wb.is_some();
+    let recipe_hash = if let Some(pair) = &binding {
+        digest(pair)
+    } else {
+        hash(&read(&recipe)?)
+    };
     let exe = if let Some(exe) = args.svoxel {
         exe
     } else {
@@ -624,7 +662,11 @@ pub fn execute(args: Job) -> Res<Value> {
             .map_err(io)?
             .with_file_name(format!("svoxel{}", std::env::consts::EXE_SUFFIX))
     };
-    let frame = crate::wireframe::Input::read(&job)?;
+    let frame = if paired {
+        crate::wireframe::Input::Plain
+    } else {
+        crate::wireframe::Input::read(&job)?
+    };
     let frame_id = frame.identity();
     let mut identity = json!([ext.stamp, approved, recipe_hash]);
     if !frame_id.is_null() {
@@ -635,29 +677,42 @@ pub fn execute(args: Job) -> Res<Value> {
     let runtime = base.join("svoxel");
     if args.phase == Phase::Shell && !home.exists() {
         let stage = tempfile::tempdir_in(&base).map_err(io)?;
-        let effective = frame.prepare(&recipe, stage.path())?;
-        let dir = stage.path().join("structure");
-        run_svoxel(
-            &exe,
-            &runtime,
-            &["structure", "generate"],
-            &effective,
-            Some(&dir),
-        )?;
-        run_svoxel(&exe, &runtime, &["contract", "validate"], &dir, None)?;
-        run_svoxel(&exe, &runtime, &["structure", "audit"], &dir, None)?;
-        let shell = Shell::load(&dir)?;
-        let mut stamp = snapshot(&dir)?;
-        if !frame_id.is_null() {
-            stamp["wireframe"] = frame.verify(stage.path(), &shell.grid)?;
-            fs::remove_file(&effective).map_err(io)?;
+        if let Some(wb) = &wb {
+            let rooms = layout::plan(&wb.shell, &d.building_type, &d.rooms)?;
+            let entry = d.quality.as_ref().unwrap().entry;
+            if !style::stand(&wb.shell.grid, entry) {
+                return Err(format!("WB invalid entry {entry:?}"));
+            }
+            store(
+                &stage.path().join("rooms.json"),
+                &json!(rooms.iter().map(layout::room_value).collect::<Vec<_>>()),
+            )?;
+            store(&stage.path().join("stamp.json"), binding.as_ref().unwrap())?;
+        } else {
+            let effective = frame.prepare(&recipe, stage.path())?;
+            let dir = stage.path().join("structure");
+            run_svoxel(
+                &exe,
+                &runtime,
+                &["structure", "generate"],
+                &effective,
+                Some(&dir),
+            )?;
+            run_svoxel(&exe, &runtime, &["contract", "validate"], &dir, None)?;
+            run_svoxel(&exe, &runtime, &["structure", "audit"], &dir, None)?;
+            let shell = Shell::load(&dir)?;
+            let mut stamp = snapshot(&dir)?;
+            if !frame_id.is_null() {
+                stamp["wireframe"] = frame.verify(stage.path(), &shell.grid)?;
+                fs::remove_file(&effective).map_err(io)?;
+            }
+            if hash(&read(&recipe)?) != recipe_hash
+                || (!paired && crate::wireframe::Input::read(&job)?.identity() != frame_id)
+            {
+                return Err("recipe or wireframe changed during build".into());
+            }
+            store(&stage.path().join("stamp.json"), &stamp)?;
         }
-        if hash(&read(&recipe)?) != recipe_hash
-            || crate::wireframe::Input::read(&job)?.identity() != frame_id
-        {
-            return Err("recipe or wireframe changed during build".into());
-        }
-        store(&stage.path().join("stamp.json"), &stamp)?;
         fs::rename(stage.path(), &home).map_err(io)?;
     }
     if !home.is_dir() {
@@ -666,9 +721,20 @@ pub fn execute(args: Job) -> Res<Value> {
                 .into(),
         );
     }
-    let s = Shell::load(&structure)?;
+    let s = if let Some(wb) = wb {
+        wb.shell
+    } else {
+        Shell::load(&structure)?
+    };
     let wire = frame.verify(&home, &s.grid)?;
     let stamped = || -> Res<Value> {
+        let current = crate::pair::active(&job)?.map(|v| json!({"files":v.files,"proof":v.proof}));
+        if current != binding {
+            return Err("WB selection changed".into());
+        }
+        if let Some(pair) = current {
+            return Ok(pair);
+        }
         let mut v = snapshot(&structure)?;
         if !wire.is_null() {
             v["wireframe"] = wire.clone();
@@ -678,7 +744,15 @@ pub fn execute(args: Job) -> Res<Value> {
     if stamped()? != read_json(&home.join("stamp.json"))? {
         return Err("structure or wireframe changed outside SVoxel".into());
     }
+    let structure_link = binding
+        .as_ref()
+        .map_or_else(|| json!(structure), |p| p["files"].clone());
     if args.phase == Phase::Shell {
+        if paired {
+            return Ok(
+                json!({"structure":structure_link,"workbench":binding,"frame":s.meta(),"rooms":read_json(&home.join("rooms.json"))?,"next":"Verify WB uses, entry and mods, then plan. Leave design.rooms empty."}),
+            );
+        }
         return Ok(
             json!({"structure":structure,"frame":s.meta(),"wireframe":wire,"wireframe_directory":if home.join("wireframe").is_dir() {Some(home.join("wireframe"))}else{None},"next":"Read the shell. Complete design.json in manifest coordinates, then run plan."}),
         );
@@ -686,6 +760,9 @@ pub fn execute(args: Job) -> Res<Value> {
     let source_config = json!(d);
     let mut d = d;
     resolve_seed(&mut d, &base, args.phase == Phase::Plan)?;
+    let planned = layout::plan(&s, &d.building_type, &d.rooms)?;
+    d.furniture_preferences
+        .personalize(&planned, &d.building_type, d.layout_seed)?;
     let design_key = if wire.is_null() {
         recipe_hash.clone()
     } else {
@@ -693,7 +770,14 @@ pub fn execute(args: Job) -> Res<Value> {
     };
     let library =
         crate::library::prepare(&job, &base, &s, &d, &design_key, args.phase == Phase::Plan)?;
-    let request_key = digest(&json!([design_key, library]));
+    d.furniture_preferences
+        .allocate(&planned, &d.building_type, d.layout_seed)?;
+    let request_key = digest(&json!([
+        design_key,
+        library,
+        d.furniture_preferences.owners,
+        d.furniture_preferences.picks
+    ]));
     let mut req = interiors(&art, &s, &d, &approved, &request_key, &wire)?;
     req.context = geometry(&s, &d)?;
     req.context["library"] = library.clone();
@@ -703,11 +787,21 @@ pub fn execute(args: Job) -> Res<Value> {
         req.context["wireframe"] = wire.clone();
     }
     req.context["layout_seed"] = json!(d.layout_seed);
+    req.context["room_owners"] = json!(d.furniture_preferences.owners);
+    req.context["room_model_picks"] = json!(d.furniture_preferences.picks);
+    req.context["workbench"] = json!(binding);
     if args.phase == Phase::Plan {
         let mut v = req.save()?;
-        v["structure"] = json!(structure);
+        store(
+            &req.dir.join("room_owners.json"),
+            &json!(d.furniture_preferences.owners),
+        )?;
+        v["structure"] = structure_link;
 
         return Ok(v);
+    }
+    if read_json(&req.dir.join("room_owners.json"))? != json!(d.furniture_preferences.owners) {
+        return Err("room_owners.json changed, regenerate plan and review".into());
     }
     if args.phase == Phase::Review {
         return req.inspect(true, &mut seen);
@@ -736,20 +830,26 @@ pub fn execute(args: Job) -> Res<Value> {
     if output.starts_with(&base) || output.starts_with(&art) {
         return Err("choose a delivery path outside working files".into());
     }
-    run_svoxel(&exe, &runtime, &["contract", "validate"], &structure, None)?;
-    run_svoxel(&exe, &runtime, &["structure", "audit"], &structure, None)?;
+    if let Some(pair) = &binding {
+        if pair["files"]["building"] == json!(output) || pair["files"]["regions"] == json!(output) {
+            return Err("WB originals cannot be used as output".into());
+        }
+    } else {
+        run_svoxel(&exe, &runtime, &["contract", "validate"], &structure, None)?;
+        run_svoxel(&exe, &runtime, &["structure", "audit"], &structure, None)?;
+    }
     let temp = tempfile::tempdir_in(&base).map_err(io)?;
     let result = temp.path().join("result");
     // The staging directory is always temporary. Keep one bounded,
     // non-authoritative explanation of a rejected lighting solution.
-    let mut report = finish(&structure, &d, &result, Mode::Run).map_err(|why|{
+    let mut report = finish_shell(&s, &d, &result, Mode::Run).map_err(|why|{
         if args.phase!=Phase::Finish{return why;}
         let Ok(audit)=read_json(&result.join("lighting/lighting_audit.json")) else{return why;};
         if audit["ok"]!=false{return why;}
         let file=base.join("last_lighting_failure.json");
         let record=json!({"schema":"maidesign.lighting_failure.v1","accepted":false,"request":req.stamp,
             "base_hash":audit["base_hash"],"tool_version":env!("CARGO_PKG_VERSION"),"geometry":audit["geometry"],
-            "limits":audit["limits"],"gates":audit["gates"],"candidates":audit["candidates"],
+            "limits":audit["limits"],"gates":audit["gates"],"candidates":audit["candidates"],"fixed_mount_conflicts":audit["fixed_mount_conflicts"],
             "dark_diagnostics":audit["dark_diagnostics"],
             "first_violations":audit["violations"].as_array().map(|v|&v[..v.len().min(64)])});
         match store(&file,&record) {
@@ -757,7 +857,7 @@ pub fn execute(args: Job) -> Res<Value> {
             Err(err)=>format!("{why} Could not save diagnostics: {err}"),
         }
     })?;
-    let verified = finish(&structure, &d, &result, Mode::Verify)?;
+    let verified = finish_shell(&s, &d, &result, Mode::Verify)?;
     if verified != report {
         return Err("stage replay changed".into());
     }
@@ -769,11 +869,11 @@ pub fn execute(args: Job) -> Res<Value> {
     resolve_seed(&mut fresh, &base, false)?;
     if ext.inspect(false, &mut latest)? != approved
         || req.inspect(false, &mut latest)? != reviewed
-        || recipe_hash != hash(&read(&recipe)?)
+        || (!paired && recipe_hash != hash(&read(&recipe)?))
         || exterior(&job, &art, &d)?.stamp != ext.stamp
         || source_changed
         || json!(fresh) != json!(d)
-        || crate::wireframe::Input::read(&job)?.identity() != frame_id
+        || (!paired && crate::wireframe::Input::read(&job)?.identity() != frame_id)
         || frame.verify(&home, &s.grid)? != wire
         || stamped()? != read_json(&home.join("stamp.json"))?
     {
@@ -781,6 +881,8 @@ pub fn execute(args: Job) -> Res<Value> {
     }
     crate::library::verify(&job, &base, &d, &design_key, &library)?;
     report["library"] = library.clone();
+    report["room_owners"] = json!(d.furniture_preferences.owners);
+    report["room_model_picks"] = json!(d.furniture_preferences.picks);
     report["community_furniture"] = crate::library::placements(&result)?;
     let receipt = base.join("accepted.json");
     let check = args.phase == Phase::Check;
@@ -798,7 +900,14 @@ pub fn execute(args: Job) -> Res<Value> {
     report["views"] = json!({"exterior":digest(&approved),"interiors":digest(&reviewed),"required":seen.len(),"reviewer":"Dot"});
     report["output"] = json!(output);
     report["sha256"] = json!(hash(&raw));
-    report["recipe_sha256"] = json!(recipe_hash);
+    if let Some(pair) = &binding {
+        report["workbench"] = pair.clone();
+        report["structure_scope"] = json!(
+            "validated WB pair and unchanged blocks outside patch, no legacy structure audit"
+        );
+    } else {
+        report["recipe_sha256"] = json!(recipe_hash);
+    }
     if !wire.is_null() {
         report["wireframe"] = wire;
     }
@@ -846,9 +955,35 @@ pub fn execute(args: Job) -> Res<Value> {
             return Err(format!("delivery receipt mismatch: {key}"));
         }
     }
-    artifact(&output, &raw, &receipt, check)?;
+    artifact(&output, &raw, &receipt, check, &report)?;
     if !check {
-        store(&receipt, &report)?
+        store(&receipt, &report)?;
+        let journal = base.join("pending_delivery.json");
+        if journal.is_file() {
+            fs::remove_file(journal).map_err(io)?;
+        }
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn recover_only_a_matching_journal_after_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("sentinel.schem");
+        let receipt = dir.path().join("accepted.json");
+        let report = json!({"test":"job-a"});
+        let raw = b"receipt-interruption-sentinel";
+        fs::write(&output, raw).unwrap();
+        assert!(artifact(&output, raw, &receipt, false, &report).is_err());
+        fs::remove_file(&output).unwrap();
+        artifact(&output, raw, &receipt, false, &report).unwrap();
+        assert!(artifact(&output, raw, &receipt, false, &json!({"test":"job-b"})).is_err());
+        artifact(&output, raw, &receipt, false, &report).unwrap();
+        fs::write(&output, b"manual change").unwrap();
+        assert!(artifact(&output, raw, &receipt, false, &report).is_err());
+        assert_eq!(fs::read(output).unwrap(), b"manual change");
+    }
 }

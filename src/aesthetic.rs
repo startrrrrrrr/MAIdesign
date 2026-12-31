@@ -322,20 +322,21 @@ pub fn review_grid(row: &Value) -> Res<Value> {
     let mut groups = vec![];
     while !accents.is_empty() {
         let one = layout::connected(&accents);
-        let n = one.len() as i32;
+        let n = one.len() as f64;
         groups.push([
-            one.iter().map(|p| p[0]).sum::<i32>() / n,
-            0,
-            one.iter().map(|p| p[2]).sum::<i32>() / n,
+            one.iter().map(|p| p[0]).sum::<i32>() as f64 / n,
+            0.,
+            one.iter().map(|p| p[2]).sum::<i32>() as f64 / n,
         ]);
         accents.retain(|p| !one.contains(p));
     }
     if totals != [60, 30, 10]
         || !(2..=3).contains(&groups.len())
-        || groups
-            .iter()
-            .enumerate()
-            .any(|(i, &a)| groups[i + 1..].iter().any(|&b| layout::distance(a, b) < 9))
+        || groups.iter().enumerate().any(|(i, &a)| {
+            groups[i + 1..]
+                .iter()
+                .any(|&b| (a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2) < 9. - 1e-12)
+        })
     {
         return Err(format!(
             "{}: visual ratios {totals:?}, accent centres {groups:?}. Require 60/30/10 and 2–3 separated accents",

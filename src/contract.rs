@@ -137,7 +137,25 @@ pub const GATES: [&str; 8] = [
     "material_policy",
 ];
 
+fn protected_kind(s: &str) -> bool {
+    matches!(
+        s.trim().to_ascii_lowercase().as_str(),
+        "no_build"
+            | "circulation"
+            | "stair"
+            | "stairs"
+            | "stairwell"
+            | "staircase"
+            | "shaft"
+            | "keep_clear"
+            | "protected"
+            | "void"
+    )
+}
 impl Volume {
+    pub fn keep_clear(&self) -> bool {
+        protected_kind(&self.kind)
+    }
     pub fn is_window(&self) -> bool {
         matches!(self.kind.as_str(), "window" | "glazing" | "skylight")
     }
@@ -229,6 +247,30 @@ impl Shell {
         let volumes = |k: &str| {
             serde_json::from_value::<Vec<Volume>>(m[k].clone()).map_err(|e| e.to_string())
         };
+        let mut reserved = volumes("reserved_volumes")?;
+        for (r, raw) in reserved
+            .iter_mut()
+            .zip(m["reserved_volumes"].as_array().unwrap())
+        {
+            if r.volume_id.as_deref().is_none_or(str::is_empty) {
+                return Err("missing reserved volume ID".into());
+            }
+            if raw["writable"] == false
+                || ["kind", "purpose", "reason", "type"]
+                    .iter()
+                    .any(|k| raw[*k].as_str().is_some_and(protected_kind))
+            {
+                r.kind = "keep_clear".into();
+            }
+        }
+        // Keep explicit structural stair and shaft parts protected even if
+        // their descriptive IDs change or no opening is listed.
+        let mut protected = volumes("protected_regions")?;
+        for part in m["parts"].as_array().unwrap() {
+            if part["kind"].as_str().is_some_and(protected_kind) && part.get("bounds").is_some() {
+                protected.push(serde_json::from_value(part.clone()).map_err(|e| e.to_string())?);
+            }
+        }
         let openings = volumes("openings")?;
         for o in openings.iter().filter(|o| o.is_window()) {
             let physical = o.has_glass(&grid);
@@ -236,8 +278,8 @@ impl Shell {
         }
         Ok(Shell {
             openings,
-            reserved: volumes("reserved_volumes")?,
-            protected: volumes("protected_regions")?,
+            reserved,
+            protected,
             anchors,
             grid,
             manifest: m,
@@ -246,15 +288,8 @@ impl Shell {
     pub fn writable(&self, p: P) -> bool {
         inside(self.grid.b, p)
             && air(self.grid.get(p))
-            && self.reserved.iter().any(|r| inside(r.bounds, p))
-            && !self.reserved.iter().any(|r| {
-                inside(r.bounds, p)
-                    && r.volume_id.as_deref().is_some_and(|id| {
-                        ["no_build", "circulation", "stair", "shaft", "keep_clear"]
-                            .iter()
-                            .any(|w| id.contains(w))
-                    })
-            })
+            && self.grid.wb.as_ref().map_or_else(||self.reserved.iter().any(|r| inside(r.bounds,p)), |wb|wb.contains(p))
+            && !self.reserved.iter().any(|r| inside(r.bounds,p) && r.keep_clear())
             && !self.protected.iter().any(|r| inside(r.bounds, p))
             // An inferred pane mask only refines visibility. The v1 contract
             // reserves the entire declared opening against patch writes.

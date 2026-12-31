@@ -345,6 +345,31 @@ pub fn reserved(s: &Shell, rooms: &[Room], c: &Limits) -> Res<BTreeSet<P>> {
         ),
     ))
 }
+fn pitch_match(r: &Room, z: &crate::layout::Zone, x: i32, k: i32, c: &Limits) -> bool {
+    let test = |a: i32, b: i32| {
+        on_pitch(a, b, z.b, c.mount_pitch)
+            || (c.expand_mounts
+                && on_pitch(z.b[0] + z.b[3] - a, z.b[2] + z.b[5] - b, z.b, c.mount_pitch))
+    };
+    if test(x, k) {
+        return true;
+    }
+    if !c.expand_mounts {
+        return false;
+    }
+    let [a, b] = center(r.b);
+    let mirror = [a - x, r.b[1], b - k];
+    r.zones.iter().any(|other| {
+        other.cells.contains(&mirror)
+            && (on_pitch(mirror[0], mirror[2], other.b, c.mount_pitch)
+                || on_pitch(
+                    other.b[0] + other.b[3] - mirror[0],
+                    other.b[2] + other.b[5] - mirror[2],
+                    other.b,
+                    c.mount_pitch,
+                ))
+    })
+}
 fn candidates(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<(Vec<Lamp>, Vec<Lamp>)> {
     let mut fixed = vec![];
     for p in g.coords() {
@@ -377,7 +402,7 @@ fn candidates(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<(Vec<Lamp>
     for r in rooms {
         for z in &r.zones {
             for &[x, y, k] in &z.cells {
-                if !on_pitch(x, k, z.b, c.mount_pitch) {
+                if !pitch_match(r, z, x, k, c) {
                     continue;
                 }
                 let p = [x, r.b[4], k];
@@ -392,7 +417,7 @@ fn candidates(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<(Vec<Lamp>
                 }
                 let a = if let Some(&a) = map.get(&p) {
                     a
-                } else if c.expand_mounts {
+                } else if c.expand_mounts || s.grid.wb.is_some() {
                     *anchors
                         .iter()
                         .min_by_key(|a| distance(a.position, p))
@@ -564,7 +589,7 @@ fn optimize(
     fixed: &[Lamp],
     lamps: &[Lamp],
     c: &Limits,
-) -> Res<(Vec<usize>, Vec<f64>)> {
+) -> Res<(Vec<usize>, Vec<f64>, Grid)> {
     if f.points.len().saturating_mul(lamps.len() + fixed.len()) > 16_000_000 || lamps.len() > 2400 {
         return Err("light search too large; provide a sparser mount layout".into());
     }
@@ -592,17 +617,24 @@ fn optimize(
         .map(|&p| crate::daylight::sky(g, p) * c.sky_level)
         .collect::<Vec<_>>();
     let mut v = base.clone();
-    let mut chosen = BTreeSet::new();
+    let mut chosen = BTreeSet::<usize>::new();
+    let zones = rooms
+        .iter()
+        .flat_map(|r| &r.zones)
+        .map(|z| z.id.as_str())
+        .collect::<BTreeSet<_>>();
+    let mut coverage = BTreeMap::<&str, usize>::new();
     let groups = orbits(lamps, rooms);
     let mut remaining = 150_000_000usize / f.points.len().max(1);
     // Compare coordinated additions/removals first, then single-lamp corrections.
     for candidates in [groups, (0..lamps.len()).map(|i| vec![i]).collect()] {
         for _ in 0..c.budget.saturating_mul(2).min(512) {
             let (bad, loss) = score(f, &v, c, &daylight);
-            if bad == 0 || remaining == 0 {
+            let missing = zones.len() - coverage.len();
+            if bad == 0 && missing == 0 || remaining == 0 {
                 break;
             }
-            let mut best = loss;
+            let mut best = (missing, loss);
             let mut action = None;
             for group in &candidates {
                 if remaining == 0 {
@@ -618,10 +650,26 @@ fn optimize(
                     change(&mut next, &matrix[i], if remove { -1. } else { 1. })
                 }
                 let (errors, cost) = score(f, &next, c, &daylight);
-                if errors == 0 || cost + 1e-9 < best {
+                let mut holes = missing;
+                let mut changes = BTreeMap::new();
+                for &i in group {
+                    let z = lamps[i].zone.as_str();
+                    if zones.contains(z) {
+                        *changes.entry(z).or_insert(0usize) += 1;
+                    }
+                }
+                for (z, n) in changes {
+                    if remove && coverage.get(z) == Some(&n) {
+                        holes += 1
+                    }
+                    if !remove && !coverage.contains_key(z) {
+                        holes -= 1
+                    }
+                }
+                if errors == 0 && holes == 0 || (holes, cost + 1e-9) < best {
                     action = Some((group, remove, next));
-                    best = cost;
-                    if errors == 0 {
+                    best = (holes, cost);
+                    if errors == 0 && holes == 0 {
                         break;
                     }
                 }
@@ -630,6 +678,18 @@ fn optimize(
                 break;
             };
             for &i in group {
+                let z = lamps[i].zone.as_str();
+                if zones.contains(z) {
+                    let n = coverage.entry(z).or_default();
+                    if remove {
+                        *n -= 1;
+                        if *n == 0 {
+                            coverage.remove(z);
+                        }
+                    } else {
+                        *n += 1;
+                    }
+                }
                 if remove {
                     chosen.remove(&i);
                 } else {
@@ -639,10 +699,18 @@ fn optimize(
             v = values;
         }
     }
+    // The matrix is a search heuristic. Only the installed grid is authoritative.
+    let mut installed = g.clone();
     for &i in &chosen {
-        change(&mut base, &matrix[i], 1.)
+        installed.put(lamps[i].p, &lamps[i].block)?;
     }
-    Ok((chosen.into_iter().collect(), base))
+    base.fill(0.);
+    for lamp in fixed.iter().chain(chosen.iter().map(|&i| &lamps[i])) {
+        for (&p, out) in f.points.iter().zip(&mut base) {
+            *out += intensity(&installed, lamp, p, c);
+        }
+    }
+    Ok((chosen.into_iter().collect(), base, installed))
 }
 fn day_report(
     empty: &Grid,
@@ -675,30 +743,50 @@ fn day_report(
         for &height in &c.heights {
             let groups = std::iter::once((&r.cells, r.kind.as_str()))
                 .chain(r.zones.iter().map(|z| (&z.cells, z.kind.as_str())));
-            for (cells, theme) in groups {
+            for (group, (cells, theme)) in groups.enumerate() {
                 let plane = planes
                     .next()
                     .expect("same room and zone order as the field");
                 let (lo, hi, mean, sym, step) = stats(plane, &combined);
-                let target = crate::daylight::target(theme);
+                let mut targets = BTreeMap::new();
+                let mut valid = 0usize;
                 let (mut clear, mut lit, mut useful) = (0., 0., 0usize);
                 // Count occupied reference cells as lost sky, rather than
                 // dropping them from both sides of the comparison.
                 for &[x, _, z] in cells {
                     let p = [x, r.b[1] + height - 1, z];
-                    let &mut (a, b) = airborne
-                        .entry(p)
-                        .or_insert_with(|| (crate::daylight::sky(empty, p), 0.));
+                    let sampled = airborne.contains_key(&p);
+                    let (a, b) = airborne
+                        .get(&p)
+                        .copied()
+                        .unwrap_or_else(|| (crate::daylight::sky(empty, p), 0.));
                     clear += a;
                     lit += b;
-                    useful += usize::from(b >= target);
+                    if sampled {
+                        let task = if group == 0 {
+                            r.zones
+                                .iter()
+                                .find(|zone| zone.cells.contains(&[x, r.b[1], z]))
+                                .map_or(theme, |z| z.kind.as_str())
+                        } else {
+                            theme
+                        };
+                        let target = crate::daylight::target(task);
+                        *targets
+                            .entry((target * 1000.).round() as u32)
+                            .or_insert(0usize) += 1;
+                        valid += 1;
+                        useful += usize::from(b >= target);
+                    }
                 }
                 let retained = if clear > 1e-9 {
                     Some(lit / clear)
                 } else {
                     None
                 };
-                let share = useful as f64 / cells.len() as f64;
+                let share = useful as f64 / valid.max(1) as f64;
+                let target = (targets.len() == 1)
+                    .then(|| f64::from(*targets.keys().next().unwrap()) / 1000.);
                 if clear >= 0.15 && lit + 1e-9 < clear * c.min_sky_retained {
                     defects.push(json!({"type":"window_blocked","area":plane.label,"y":plane.y,"retained":retained,"required":c.min_sky_retained}));
                 }
@@ -715,7 +803,7 @@ fn day_report(
                     notes.push(json!({"area":plane.label,"y":plane.y,"review":advice}));
                 }
                 rows.push(json!({"area":plane.label,"y":plane.y,"retained":retained,"useful_fraction":share,
-                  "target_sky_fraction":target,"empty_sky_mean":clear/cells.len() as f64,"final_sky_mean":lit/cells.len() as f64,
+                  "target_sky_fraction":target,"thresholds_per_mille":targets,"sampled_cells":valid,"useful_cells":useful,"empty_sky_mean":clear/cells.len() as f64,"final_sky_mean":lit/cells.len() as f64,
                   "day_min":lo,"day_mean":mean,"day_max":hi,"day_uniformity":if mean>0.{lo/mean}else{0.},
                   "day_adjacent_max":step,"day_symmetry_max":sym,"review":advice}));
             }
@@ -738,9 +826,29 @@ pub fn solve(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<Lighting> {
     c.check()?;
     let f = Field::new(g, rooms, c)?;
     let (fixed, lamps) = candidates(s, g, rooms, c)?;
-    let (chosen, values) = optimize(&f, g, rooms, &fixed, &lamps, c)?;
+    let (chosen, values, installed) = optimize(&f, g, rooms, &fixed, &lamps, c)?;
     let mut planes = vec![];
     let mut defects = vec![];
+    let mut conflicts = vec![];
+    for z in rooms.iter().flat_map(|r| &r.zones) {
+        if !chosen.iter().any(|&i| lamps[i].zone == z.id) {
+            defects.push(json!({"type":"missing_zone_fixture","area":z.id,"pitch":c.mount_pitch,"expand_mounts":c.expand_mounts}));
+        }
+        if !c.expand_mounts {
+            let [cx, cz] = center(z.b);
+            let mounts = lamps
+                .iter()
+                .filter(|l| l.zone == z.id)
+                .map(|l| l.p)
+                .collect::<BTreeSet<_>>();
+            for &[x, y, k] in &mounts {
+                let mirror = [cx - x, y, cz - k];
+                if !mounts.contains(&mirror) {
+                    conflicts.push(json!({"zone":z.id,"at":[x,y,k],"missing_mirror":mirror,"pitch":c.mount_pitch}));
+                }
+            }
+        }
+    }
     let mut dark = 0;
     let mut bright = 0;
     for plane in &f.planes {
@@ -773,7 +881,7 @@ pub fn solve(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<Lighting> {
     let mut samples = vec![];
     for (p, &v) in f.points.iter().zip(&values) {
         if v < c.min && blocked_samples.len() < 64 {
-            blocked_samples.push(diagnosis(g, *p, &fixed, &lamps, &chosen, c));
+            blocked_samples.push(diagnosis(&installed, *p, &fixed, &lamps, &chosen, c));
         }
         if v < c.min || v > c.max {
             defects.push(json!({"type":if v<c.min{"dark"}else{"overexposed"},"at":p,"value":v}))
@@ -790,10 +898,6 @@ pub fn solve(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<Lighting> {
           "metadata":{"zone":l.zone,"offset":l.offset,"light_level":l.level}}));
     }
     // Include the final visible fittings in the daylight occlusion pass.
-    let mut installed = g.clone();
-    for &i in &chosen {
-        installed.put(lamps[i].p, &lamps[i].block)?;
-    }
     let (daylight, sky_samples) =
         day_report(&s.grid, &installed, rooms, &f, &values, c, &mut defects);
     let ok = defects.is_empty() && chosen.len() <= c.budget;
@@ -821,6 +925,10 @@ pub fn solve(s: &Shell, g: &Grid, rooms: &[Room], c: &Limits) -> Res<Lighting> {
             .collect::<Vec<_>>()
     );
     audit["candidates"] = json!(lamps.len());
+    audit["fixed_mount_conflicts"] = json!(conflicts);
+    audit["field_source"] = json!("installed_grid");
+    audit["gates"]["zone_fixture"] =
+        json!(defects.iter().all(|d| d["type"] != "missing_zone_fixture"));
     audit["installed"] = json!(if ok { chosen.len() } else { 0 });
     audit["violations"] = json!(defects);
     let mut field = s.meta();
@@ -875,12 +983,12 @@ mod tests {
             planes: vec![],
         };
         let fixed = [l.clone(), other.clone()];
-        let (_, v) = optimize(&f, &g, &[], &fixed, &[], &c).unwrap();
+        let (_, v, _) = optimize(&f, &g, &[], &fixed, &[], &c).unwrap();
         assert!(
             (left + right - v[0]).abs() < 1e-12 && (left - 270. / 13f64.powf(1.5)).abs() < 1e-12
         );
         g.put([1, 4, 0], "minecraft:bookshelf").unwrap();
-        let (_, v) = optimize(&f, &g, &[], &fixed, &[], &c).unwrap();
+        let (_, v, _) = optimize(&f, &g, &[], &fixed, &[], &c).unwrap();
         assert!((v[0] - left).abs() < 1e-12);
     }
     #[test]
@@ -940,5 +1048,95 @@ mod tests {
         assert!(score(&f, &[4.; 3], &c, &[3.; 3]).0 > 0);
         assert!(score(&f, &[9., 9., 9.1], &c, &[0.; 3]).0 > 0);
         assert!(score(&f, &[6., 14., 6.], &c, &[0.; 3]).0 > 0);
+    }
+}
+
+#[cfg(test)]
+mod installed_tests {
+    use super::*;
+    use crate::layout::{Cells, Zone};
+    fn room() -> Room {
+        let cells: Cells = (-2..=2)
+            .flat_map(|x| (-1..=1).map(move |z| [x, 0, z]))
+            .collect();
+        let b = [-2, 0, -1, 2, 7, 1];
+        Room {
+            id: "r".into(),
+            kind: "kitchen".into(),
+            b,
+            level: 0,
+            cells: cells.clone(),
+            zones: vec![Zone {
+                id: "z".into(),
+                kind: "prep".into(),
+                b,
+                cells,
+            }],
+        }
+    }
+    #[test]
+    fn five_by_three_recomputes_ten_dark_samples_and_requires_new_mount() {
+        let mut g = Grid::empty([-3, 0, -2, 3, 8, 2]);
+        let c = Limits {
+            gain: 19.0,
+            beam_slope: 0.18,
+            ..Default::default()
+        };
+        let rooms = [room()];
+        let f = Field::new(&g, &rooms, &c).unwrap();
+        let old = Lamp {
+            p: [0, 8, 0],
+            block: "minecraft:sea_lantern".into(),
+            level: 15,
+            anchor: String::new(),
+            zone: String::new(),
+            offset: [0; 3],
+            existing: true,
+        };
+        let lamp = Lamp {
+            p: [0, 7, 0],
+            block: "minecraft:sea_lantern".into(),
+            level: 15,
+            anchor: "a".into(),
+            zone: "z".into(),
+            offset: [0; 3],
+            existing: false,
+        };
+        assert_eq!(f.points.len(), 15);
+        g.put(old.p, &old.block).unwrap();
+        let before = f
+            .points
+            .iter()
+            .map(|&p| intensity(&g, &old, p, &c))
+            .collect::<Vec<_>>();
+        assert!(before.iter().all(|&v| v >= c.min));
+        assert!(
+            f.points
+                .iter()
+                .all(|&p| intensity(&g, &old, p, &c) + intensity(&g, &lamp, p, &c) >= c.min)
+        );
+        let (chosen, night, installed) =
+            optimize(&f, &g, &rooms, &[old], std::slice::from_ref(&lamp), &c).unwrap();
+        assert_eq!(chosen, [0]);
+        assert_eq!(night.iter().filter(|&&v| v < c.min).count(), 10);
+        assert_eq!(installed.get(lamp.p), lamp.block);
+        let (day, sky) = day_report(&g, &installed, &rooms, &f, &night, &c, &mut vec![]);
+        assert_eq!(day["planes"][0]["target_sky_fraction"], 0.045);
+        for (i, row) in sky.as_array().unwrap().iter().enumerate() {
+            assert_eq!(row[5], night[i]);
+        }
+    }
+    #[test]
+    fn odd_remainder_has_a_mirror_only_when_expansion_is_allowed() {
+        let r = room();
+        let z = &r.zones[0];
+        let mut c = Limits {
+            mount_pitch: 3,
+            ..Default::default()
+        };
+        assert!(pitch_match(&r, z, -2, 0, &c));
+        assert!(!pitch_match(&r, z, 2, 0, &c));
+        c.expand_mounts = true;
+        assert!(pitch_match(&r, z, 2, 0, &c));
     }
 }

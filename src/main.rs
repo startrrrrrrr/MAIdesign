@@ -18,6 +18,7 @@ mod library;
 mod light;
 mod media;
 mod nbt;
+mod pair;
 mod rugs;
 mod scenes;
 mod schem;
@@ -61,6 +62,8 @@ struct App {
 enum Action {
     /// Dot workflow. Only finish may publish a single reviewed .schem.
     Dot(dot::Job),
+    /// Import a matching SVoxel WB building and regions file, in either order.
+    Pair(pair::Args),
     /// Search the furniture library or inspect a public native model.
     Library(library::Cli),
     /// Generate an isolated two-storey test input, finish it and verify replay.
@@ -307,7 +310,9 @@ enum Mode<'a> {
     Verify,
 }
 fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
-    let s = Shell::load(input)?;
+    finish_shell(&Shell::load(input)?, d, out, mode)
+}
+fn finish_shell(s: &Shell, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     let verify = matches!(mode, Mode::Verify);
     if !verify {
         fresh(out)?;
@@ -329,7 +334,7 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
         fresh(&dir_i)?;
         fresh(&dir_l)?
     }
-    let rooms = layout::plan(&s, &d.building_type, &d.rooms)?;
+    let rooms = layout::plan(s, &d.building_type, &d.rooms)?;
     let (plan, patch, mut audit) = if let Some(q) = &d.quality {
         if !d.immersive_media || d.lighting.level != 15 {
             return Err(
@@ -337,7 +342,7 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
             );
         }
         furniture::furnish_lit(
-            &s,
+            s,
             &rooms,
             &d.building_type,
             d.layout_seed,
@@ -353,7 +358,7 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
             );
         }
         furniture::furnish_lit(
-            &s,
+            s,
             &rooms,
             &d.building_type,
             d.layout_seed,
@@ -371,7 +376,7 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     } else {
         read_json(&dir_i.join("interior.patch.json"))?
     };
-    let grid = apply(&s, &[("interior", &incoming)])?;
+    let grid = apply(s, &[("interior", &incoming)])?;
     if audit["geometry"] != grid.mask.report() {
         return Err("L0 proposed geometry differs from applied master/proxy geometry".into());
     }
@@ -393,7 +398,7 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     if d.quality.is_some() {
         limits.neutral = style::neutral(&d.building_type);
     }
-    let result = light::solve(&s, &grid, &rooms, &limits)?;
+    let result = light::solve(s, &grid, &rooms, &limits)?;
     if result.audit["geometry"] != grid.mask.report() {
         return Err("inconsistent lighting geometry".into());
     }
@@ -420,7 +425,7 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     } else {
         read_json(&dir_l.join("lighting.patch.json"))?
     };
-    let final_grid = apply(&s, &[("interior", &incoming), ("lighting", &lp)])?;
+    let final_grid = apply(s, &[("interior", &incoming), ("lighting", &lp)])?;
     if write_l {
         save_json(&dir_l, "lighting.patch.json", &light_patch)?
     } else {
@@ -432,6 +437,18 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     if final_grid.mask.report() != grid.mask.report() {
         return Err("geometry changed after composition".into());
     }
+    let written = [&incoming, &lp]
+        .into_iter()
+        .flat_map(|patch| patch["operations"].as_array().unwrap())
+        .map(|op| serde_json::from_value::<P>(op["position"].clone()).map_err(|e| e.to_string()))
+        .collect::<Res<layout::Cells>>()?;
+    if let Some(p) = s
+        .grid
+        .coords()
+        .find(|p| !written.contains(p) && s.grid.get(*p) != final_grid.get(*p))
+    {
+        return Err(format!("changed block outside verified patch {p:?}"));
+    }
     let raw = final_grid.encode()?;
     let mut reread = Grid::load(&raw)?;
     reread.align(s.grid.b)?;
@@ -442,7 +459,7 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     {
         return Err("final schematic round-trip mismatch".into());
     }
-    let replay = apply(&s, &[("interior", &patch), ("lighting", &light_patch)])?.encode()?;
+    let replay = apply(s, &[("interior", &patch), ("lighting", &light_patch)])?.encode()?;
     if raw != replay {
         return Err("patch replay mismatch".into());
     }
@@ -455,6 +472,15 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
     report["ok"] = json!(true);
     report["gates"] = json!({"base_hash_match":true,"patch_conflicts":true,"deterministic_replay":true,
         "final_structure_audit":true,"final_interior_audit":audit["ok"],"final_lighting_audit":result.audit["ok"]});
+    if s.grid.wb.is_some() {
+        // Reaching this point means both patches have replayed exactly,
+        // including the full model-coordinate comparison after reloading.
+        report["structure_verification"] = json!({
+            "source":"svoxel.regions.v1","outside_patch_unchanged":true,
+            "checked_coordinates":s.grid.coords().count(),"written":written.len(),
+            "round_trip":true,"input_pair":s.manifest["workbench"]["pair_id"]
+        });
+    }
     report["unassigned_functions"] = audit["unassigned_functions"].clone();
     report["geometry"] = final_grid.mask.report();
     report["gates"]["geometry_consistent"] = json!(true);
@@ -483,6 +509,7 @@ fn finish(input: &Path, d: &Design, out: &Path, mode: Mode) -> Res<Value> {
 fn run() -> Res<Value> {
     match App::parse().command {
         Action::Dot(job) => dot::execute(job),
+        Action::Pair(args) => pair::select(args),
         Action::Library(cli) => library::execute(cli),
         Action::Demo { out } => {
             fresh(&out)?;

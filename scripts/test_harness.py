@@ -55,7 +55,7 @@ class Contracts(unittest.TestCase):
     def test_policy_and_private_paths(self):
         self.assertTrue(h.check()["ok"])
         for path in ["a/job/design.json", "private.nbt", "test.PNG", "a/.harness-probes/B/brief.md",
-                     "a/accepted.json", "archive.NBT.GZ", "tmp/.maidesign/a.json"]:
+                     "a/accepted.json", "archive.NBT.GZ", "a/x.regions.json","room_owners.json","wb.json","pending_delivery.json", "tmp/.maidesign/a.json"]:
             self.assertTrue(h.private(path))
         self.assertFalse(h.private("harness/EXPERIENCE.md"))
         with self.assertRaises(ValueError):
@@ -83,6 +83,24 @@ class Contracts(unittest.TestCase):
         save(job/".maidesign/layout_seed.json",123)
         save(job/"recipe.json",{})
         return job
+
+    def test_workbench_probes_do_not_use_recipes(self):
+        job=self.job()
+        (job/"recipe.json").unlink()
+        wb=job/".maidesign/wb.json"
+        state=dict(selected=dict(building="input.schem",regions="zones.json"),pending=None,
+                   proof=dict(status="ready",can_plan=True,pair_id="test@1"))
+        save(wb,state)
+        c=save(job/"C.json",{"furniture_preferences":{"by_room":{"desk":{"style":"country"}}}})
+        work=Path(h.prepare(job,"visual_defect",None,c)["private_directory"])
+        h.verify_probe_pair(work/"A",work/"C")
+        state["proof"]["pair_id"]="test@2"
+        save(work/"C/.maidesign/wb.json",state)
+        with self.assertRaises(ValueError):
+            h.verify_probe_pair(work/"A",work/"C")
+        save(wb,dict(state,pending={"regions":"other.json"}))
+        with self.assertRaises(ValueError):
+            h.prepare(job,"visual_defect",None,c)
 
     def test_isolated_probe_hash_binding_and_cleanup(self):
         job=self.job()

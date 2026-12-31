@@ -15,6 +15,7 @@ pub struct Grid {
     pub offset: P,
     pub mask: crate::geometry::Scene,
     pub aperture_masks: BTreeMap<B, bool>,
+    pub wb: Option<std::sync::Arc<crate::pair::Mask>>,
     root: Map,
     palette: Vec<String>,
     ids: Vec<u32>,
@@ -27,6 +28,10 @@ pub fn air(s: &str) -> bool {
 }
 pub fn solid(s: &str) -> bool {
     s != "outside"
+        && !matches!(
+            s.split('[').next(),
+            Some("immersive_furniture:furniture_entity" | "immersive_furniture:furniture_proxy")
+        )
         && !air(s)
         && ![
             "_leaves",
@@ -83,6 +88,7 @@ impl Grid {
             b,
             mask: Default::default(),
             aperture_masks: Default::default(),
+            wb: None,
             offset: [x, y, z],
             root: Map::from([("Schematic".into(), V::Compound(body))]),
             palette: vec!["minecraft:air".into()],
@@ -177,6 +183,7 @@ impl Grid {
             b,
             mask: Default::default(),
             aperture_masks: Default::default(),
+            wb: None,
             offset: [x, y, z],
             root,
             palette,
@@ -199,15 +206,17 @@ impl Grid {
     }
     /// The finished schematic is decoded afresh, independent of the patch metadata.
     pub fn furniture_entities(&self) -> Res<BTreeMap<P, &Map>> {
-        let list = self
+        let Some(list) = self
             .root
             .get("Schematic")
             .and_then(V::as_compound)
             .and_then(|v| v.get("Blocks"))
             .and_then(V::as_compound)
             .and_then(|v| v.get("BlockEntities"))
-            .and_then(V::as_list)
-            .ok_or("missing block entities in finished schematic")?;
+        else {
+            return Ok(BTreeMap::new());
+        };
+        let list = list.as_list().ok_or("invalid block entities")?;
         let mut found = BTreeMap::new();
         for row in list {
             let item = row.as_compound().ok_or("malformed block entity")?;
@@ -221,6 +230,13 @@ impl Grid {
             else {
                 return Err("invalid furniture position".into());
             };
+            if [*x, *y, *z]
+                .iter()
+                .enumerate()
+                .any(|(i, &a)| a < 0 || a > self.b[i + 3] - self.b[i])
+            {
+                return Err("block entity outside schematic".into());
+            }
             let p = [x + self.b[0], y + self.b[1], z + self.b[2]];
             let data = item
                 .get("Data")
@@ -261,8 +277,60 @@ impl Grid {
         ])));
         Ok(())
     }
+    pub fn binding(&self) -> Res<(&str, Option<&str>, i32)> {
+        let body = self.root["Schematic"].as_compound().ok_or("Schematic")?;
+        let meta = body
+            .get("Metadata")
+            .and_then(V::as_compound)
+            .ok_or("missing Schematic.Metadata")?;
+        let id = meta
+            .get("svoxel:pair_id")
+            .and_then(V::as_str)
+            .ok_or("missing svoxel:pair_id")?;
+        let binding = meta
+            .get("svoxel:regions_sha256")
+            .map(|t| t.as_str().ok_or("invalid svoxel:regions_sha256"))
+            .transpose()?;
+        if self.palette.first().map(String::as_str) != Some("minecraft:air")
+            || self.ids.iter().all(|&i| i == 0)
+            || self
+                .palette
+                .iter()
+                .any(|s| !s.contains(':') || s.chars().any(char::is_whitespace))
+        {
+            return Err("WB empty model or invalid block palette".into());
+        }
+        for (node, k) in [
+            (body, "Entities"),
+            (
+                body["Blocks"].as_compound().ok_or("Blocks")?,
+                "BlockEntities",
+            ),
+        ] {
+            if node
+                .get(k)
+                .is_some_and(|v| v.as_list().is_none_or(|l| !l.is_empty()))
+            {
+                return Err(format!("unexpected WB {k}"));
+            }
+        }
+        Ok((
+            id,
+            binding,
+            body.get("DataVersion")
+                .and_then(V::as_i32)
+                .ok_or("DataVersion")?,
+        ))
+    }
     pub fn encode(&self) -> Res<Vec<u8>> {
         let mut doc = self.root.clone();
+        if self.wb.is_some() {
+            let body = inner_mut(&mut doc, "Schematic")?;
+            if let Some(V::Compound(meta)) = body.get_mut("Metadata") {
+                meta.remove("svoxel:pair_id");
+                meta.remove("svoxel:regions_sha256");
+            }
+        }
         let data = inner_mut(inner_mut(&mut doc, "Schematic")?, "Blocks")?;
         data.insert(
             "Palette".into(),

@@ -1,6 +1,18 @@
-# MAIdesign 0.9.8 家具应用场景表
+# MAIdesign 0.9.9 家具应用场景表
 
-## 0.9.8 布局与装饰
+## 按房间主人选材
+
+plan 先为每个房间写一段虚构的性格与生活习惯，公共空间描述常用者和使用场景。以用途和同类房间序号区分偏好，同一作业种子重放时保持稳定。Dot 画图前先读 views 下本轮目录里的 room_owners.json，再查 requests.json 中的 room_model_picks 和实际锁定模型。每张内景须能说明哪处细节对应哪项生活习惯。主人喜欢音乐可以选墙挂乐器，偏爱阅读可以选书册或阅读灯，无需放齐所有兴趣物件。
+
+在 design.json 内可按实际房间 ID 指定风格、偏好用途、冷暖与权重。将下例的 ID 换成 shell 返回值。风格可用 warm、country、classic、modern、clean、industrial 或 auto。按字段依次采用房间、子区主题、默认偏好，未指定的风格和冷暖参考主人描述。
+
+```json
+{"furniture_preferences":{"by_room":{"F2/east":{"style":"country","purpose":"reading","warmth":82},"F2/west":{"style":"classic","purpose":"music","warmth":75}}}}
+```
+
+先保留各房必需的床、主桌和配桌椅，再按余位安排装饰。按卧室床型、房间风格、模型场景权重和适用性分配不同款式，优先处理可用款式最少的房间。同桌椅子可以成套，跨房间不得复用相同主桌、椅或床模型。终审核实际模型摘要。款式不足时核对库模式、目标模组、床型和候选预算，调整后重新 plan 与逐图复核。不能改房间用途、取消通行或移动门窗来凑数。默认锁定上限 24 款，每次最多新下载 6 款，可在 library.json 中显式调整至上限 32 和 16。
+
+## 0.9.9 布局与装饰
 
 保留房间与功能子板块。先确认各组团必需家具和操作面，再评估剩余连续空位与可用台面。装饰不要求左右对称。高柜背靠实墙，窗前与天窗净空、门间路线、抽屉及设备前的站位、可见视点和光场验收照旧。
 
@@ -29,7 +41,7 @@
 
 使用 `community-catalog.html` 选择全库 ID，按 DOT.md 的 `library preview` 和 `library studio` 读取原生几何。Dot 按形态、尺寸、用途填写分类理由。设计稿可单独混搭模组材质，正式作业须重新通过原有适配器、支撑、空间与材质检查。指定实装时在 library.json 使用 fixed，无法落位须返回修正。
 
-## 0.9.8 在线沉浸家具
+## 0.9.9 在线沉浸家具
 
 默认在正式 plan 读取同版 `library-index.json.gz`。20,966 个公开 ID 来自本地保存的 [Immersive Library](https://mca.conczin.net/) 目录快照。先按房间、用途、风格、装饰分、可信度和种子排序，每种用途先挑一件。优先检查已缓存款式，最多尝试 64 个候选。默认最多发起 6 次模型下载、最多锁定 12 个候选。只向固定公开接口发送数字 ID。主动使用 `--live` 会发送查询词，请勿附带客户或工程信息。
 
@@ -63,7 +75,7 @@ sh run.sh library fetch --id 59886 --offline
 无需配置即可使用自动模式。若要优先尝试已知 ID，在作业根目录与 design.json 并排放置可选的 `library.json`。
 
 ```json
-{"mode":"auto","ids":[40644,59886],"max_downloads":6,"max_candidates":12,"revision":0}
+{"mode":"auto","ids":[40644,59886],"max_downloads":6,"max_candidates":24,"revision":0}
 ```
 
 | mode | 行为 |
@@ -83,7 +95,7 @@ sh run.sh library fetch --id 59886 --offline
 4. 读取 accepted.json 的 community_furniture.placements，按 key 对照原几何。position 和 rotation_degrees 是实际位置与水平转角，box_materials_key 对应 box_materials 中按几何顺序排列的最终材质。used 为空表示没有落地社区款。复核归属、配色、留白、互动面及碰撞。仅完成正式 check 后交付整栋成品。
 5. 缓存独立于作业、图件及随包模型。本机统一安装位置使用资料目录下的 private-cache/immersive-library，其他环境默认使用系统用户缓存目录下的 MAIdesign/immersive-library。Dot 若在短生命周期环境工作，请将 `MAIDESIGN_LIBRARY_HOME` 设为可持久保存的绝对目录。切换机器后缓存不会自动同步。私人缓存、锁记录、审核图和作业文件均不得进入公开仓库或 ZIP。
 
-## 0.9.8 陈设与主景复核
+## 0.9.9 陈设与主景复核
 
 按每个子组团的使用动作选一组物品。先看餐桌或中岛本身，再看餐边柜或挂杆。实际主实体的位置、朝向、占用和高度写入验收，窗帘、门扇不能补足小物下限。表面占用按模型外接矩形和既有保守值中较大的一项核算。每张台面至少留净 40%。
 

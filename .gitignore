@@ -60,3 +60,9 @@ svoxel-v1.0.0-win64.zip
 **/studio.geometry*.json
 **/studio-private/
 **/library.request*.json
+
+# WB pair metadata, owner portraits and delivery journal
+*.regions.json
+**/wb.json
+**/room_owners.json
+**/pending_delivery.json

@@ -76,7 +76,7 @@ fn auto(s: &Shell) -> Res<Vec<(RoomSpec, Cells)>> {
         {
             continue;
         }
-        if s.reserved.iter().any(|r| inside(r.bounds, p))
+        if s.writable(p)
             && !s.openings.iter().any(|o| o.contains(&s.grid, p))
             && (3..=17).any(|h| y + h <= g.b[4] && solid(g.get([x, y + h, z])))
         {
@@ -197,7 +197,14 @@ fn divide(b: B) -> Option<[B; 2]> {
 pub fn plan(s: &Shell, usage: &str, specs: &[RoomSpec]) -> Res<Vec<Room>> {
     let (active, quiet) = program(usage)?;
     let mut input = vec![];
-    if specs.is_empty() {
+    if let Some(wb) = &s.grid.wb {
+        if !specs.is_empty() {
+            return Err(
+                "WB provides exact rooms. Remove design.rooms or use the recipe entry".into(),
+            );
+        }
+        input = wb.rooms.clone();
+    } else if specs.is_empty() {
         input = auto(s)?
     } else {
         for spec in specs {
@@ -224,7 +231,7 @@ pub fn plan(s: &Shell, usage: &str, specs: &[RoomSpec]) -> Res<Vec<Room>> {
     }
     let levels: BTreeSet<_> = input.iter().map(|(r, _)| r.bounds[1]).collect();
     // In a large, open shell, subdivide into functional rooms before planning clusters.
-    if specs.is_empty() {
+    if specs.is_empty() && s.grid.wb.is_none() {
         for &y in &levels {
             let need = if levels.len() == 1 {
                 active.len() + quiet.len()
@@ -267,6 +274,19 @@ pub fn plan(s: &Shell, usage: &str, specs: &[RoomSpec]) -> Res<Vec<Room>> {
     input.sort_by_key(|(r, c)| (r.bounds[1], std::cmp::Reverse(c.len()), r.id.clone()));
     let mut rooms = vec![];
     let mut ids = BTreeSet::new();
+    // Subtract the named uses as a multiset, including repeated hotel bedrooms.
+    let mut named: BTreeMap<_, usize> = BTreeMap::new();
+    for (spec, _) in &input {
+        if let Some(kind) = &spec.function {
+            *named
+                .entry((
+                    levels.len() > 1 && spec.bounds[1] != *levels.first().unwrap(),
+                    kind.clone(),
+                ))
+                .or_default() += 1;
+        }
+    }
+    let mut missing = BTreeMap::new();
     let mut counts = BTreeMap::new();
     let mut used = Cells::new();
     for (r, cells) in input {
@@ -282,11 +302,33 @@ pub fn plan(s: &Shell, usage: &str, specs: &[RoomSpec]) -> Res<Vec<Room>> {
         } else {
             quiet.to_vec()
         };
-        let index = counts.entry(level).or_insert(0usize);
-        let kind = r
-            .function
-            .unwrap_or_else(|| sequence[*index % sequence.len()].to_owned());
-        *index += 1;
+        let upper = level != 0;
+        let pending = missing.entry(upper).or_insert_with(|| {
+            sequence
+                .iter()
+                .copied()
+                .filter(|&k| {
+                    let count = named.entry((upper, k.to_owned())).or_default();
+                    if *count == 0 {
+                        true
+                    } else {
+                        *count -= 1;
+                        false
+                    }
+                })
+                .collect::<VecDeque<_>>()
+        });
+        let kind = r.function.unwrap_or_else(|| {
+            pending
+                .pop_front()
+                .unwrap_or_else(|| {
+                    let i = counts.entry(upper).or_insert(0usize);
+                    let k = sequence[*i % sequence.len()];
+                    *i += 1;
+                    k
+                })
+                .to_owned()
+        });
         let (a, t) = themes(&kind)?;
         let parts = divide(b).map_or_else(|| vec![b], |parts| parts.to_vec());
         let mut zones = vec![];

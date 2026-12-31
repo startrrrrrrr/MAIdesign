@@ -211,7 +211,13 @@ fn paths(s: &Shell, g: &Grid, rooms: &[Room], entry: P, targets: &Cells) -> Res<
                 let between_rooms = rooms
                     .iter()
                     .any(|other| other.id != r.id && other.cells.contains(&opposite));
-                if !inside(r.b, n) && (doorway || between_rooms) && stand(&s.grid, n) && stand(g, n)
+                if (doorway
+                    || !inside(r.b, n) && between_rooms
+                    || inside(r.b, n)
+                        && !r.cells.contains(&n)
+                        && !air(s.grid.get([n[0], n[1] + 2, n[2]])))
+                    && stand(&s.grid, n)
+                    && stand(g, n)
                 {
                     nodes.insert(n);
                 }
@@ -437,7 +443,13 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
     let mut accents = BTreeMap::<String, usize>::new();
     let mut pieces = BTreeMap::<String, Vec<&str>>::new();
     let mut catalog = BTreeMap::<String, BTreeMap<String, usize>>::new();
+    let mut distinct_models = BTreeMap::new();
     let mut actual = final_grid.furniture_entities()?;
+    for (p, original) in s.grid.furniture_entities()? {
+        if actual.remove(&p) != Some(original) {
+            return Err(format!("pre-existing furniture changed at {p:?}"));
+        }
+    }
     let mut roots = 0usize;
     let mut proxy_count = 0usize;
     let mut mandatory = BTreeSet::new();
@@ -502,6 +514,16 @@ pub fn audit(s: &Shell, d: &Design, result: &Path, raw: &[u8]) -> Res<Value> {
             if block.starts_with(crate::media::MAIN) {
                 let (asset, n) = crate::media::model(op)?;
                 let key = text(&m["model"], "key")?;
+                if matches!(crate::scenes::family(key), "bed" | "seating" | "table")
+                    && let Some(previous) = distinct_models.insert(&asset.sha256, &r.id)
+                    && previous != &r.id
+                {
+                    return Err(format!(
+                        "{} and {} repeat the same model {key}",
+                        previous, r.id
+                    ));
+                }
+
                 let data = actual
                     .remove(&p)
                     .ok_or_else(|| format!("no embedded Immersive Furniture at {p:?}"))?;
@@ -840,5 +862,40 @@ mod landing_tests {
         assert!(route(&s).is_err());
         s.grid.put([3, 2, 3], "minecraft:air").unwrap();
         assert!(route(&s).is_err());
+    }
+}
+
+#[cfg(test)]
+mod entrance_test {
+    use super::*;
+    #[test]
+    fn two_clear_cells_inside_the_room_are_a_valid_entry() {
+        let b = [0, 0, 0, 3, 5, 2];
+        let mut g = Grid::empty(b);
+        for x in 0..=3 {
+            g.put([x, 0, 1], "minecraft:stone").unwrap();
+        }
+        let entry = [1, 1, 1];
+        g.put([1, 3, 1], "minecraft:stone").unwrap();
+        let mut s = Shell {
+            grid: g,
+            manifest: Value::Null,
+            anchors: vec![],
+            protected: vec![],
+            reserved: vec![],
+            openings: vec![],
+        };
+        let rooms = [Room {
+            id: "r".into(),
+            kind: "study".into(),
+            level: 0,
+            b: [0, 1, 0, 3, 4, 2],
+            cells: Cells::from([[2, 1, 1], [3, 1, 1]]),
+            zones: vec![],
+        }];
+        let targets = Cells::from([[3, 1, 1]]);
+        assert!(paths(&s, &s.grid, &rooms, entry, &targets).is_ok());
+        s.grid.put([1, 2, 1], "minecraft:stone").unwrap();
+        assert!(paths(&s, &s.grid, &rooms, entry, &targets).is_err());
     }
 }

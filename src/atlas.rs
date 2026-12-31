@@ -569,6 +569,11 @@ pub fn publish(
             files.insert(name, bytes);
         }
         html.push_str("</section>");
+        for r in &rooms {
+            if let Some(description) = report["room_owners"][&r.id]["description"].as_str() {
+                write!(html, "<p><b>{}</b>　{}</p>", esc(&r.id), esc(description)).unwrap();
+            }
+        }
         html.push_str(&lines);
         html.push_str("<p><b>窗光与白天合计</b>");
         html.push_str(&sun_lines);

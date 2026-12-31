@@ -1,5 +1,6 @@
 use crate::digest::sha256_bytes_hex as hash;
 use serde::Deserialize;
+use std::os::windows::process::CommandExt;
 use std::{
     cell::RefCell,
     collections::BTreeMap,
@@ -549,12 +550,228 @@ fn text(dc: HDC, x: i32, y: i32, height: i32, c: u32, s: &str) {
         DeleteObject(font);
     }
 }
+#[derive(Default)]
+struct Import {
+    job: Option<PathBuf>,
+    summary: Vec<String>,
+}
+thread_local! {static IMPORT: RefCell<Import>=RefCell::new(Import::default());}
+fn pick(hwnd: HWND, title: &str, mask: &str) -> Result<Option<PathBuf>> {
+    let mut buf = [0u16; 32768];
+    let title = wide(title);
+    let mask = wide(mask);
+    let mut dialog = OPENFILENAMEW {
+        hwndOwner: hwnd,
+        lStructSize: size_of::<OPENFILENAMEW>() as u32,
+        lpstrFilter: mask.as_ptr(),
+        lpstrTitle: title.as_ptr(),
+        lpstrFile: buf.as_mut_ptr(),
+        nMaxFile: buf.len() as u32,
+        Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
+        ..Default::default()
+    };
+    if unsafe { GetOpenFileNameW(&mut dialog) } == 0 {
+        return Ok(None);
+    }
+    Ok(Some(PathBuf::from(OsString::from_wide(
+        &buf[..buf.iter().position(|&c| c == 0).ok_or("文件名无效")?],
+    ))))
+}
+fn choose(hwnd: HWND, cmd: usize) -> Result<()> {
+    if cmd == 1 {
+        if let Some(path) = pick(hwnd, "打开作业的验收图册", "验收记录\0accepted.json\0")?
+        {
+            let book = Book::open(path)?;
+            BOOK.set(Some(book));
+        }
+        return Ok(());
+    }
+    let mut job = IMPORT.with_borrow(|s| s.job.clone());
+    if cmd == 4 || job.is_none() {
+        let Some(path) = pick(
+            hwnd,
+            "选择 MAIdesign 作业的 design.json",
+            "作业配置\0design.json\0",
+        )?
+        else {
+            return Ok(());
+        };
+        let root = path.parent().ok_or("作业目录无效")?.to_owned();
+        job = Some(root.clone());
+        IMPORT.set(Import {
+            job: Some(root),
+            summary: vec![],
+        });
+    }
+    let mut proc = std::process::Command::new(
+        std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .with_file_name("maidesign.exe"),
+    );
+    proc.arg("pair")
+        .arg("--job")
+        .arg(job.unwrap())
+        .creation_flags(0x08000000);
+    if cmd == 2 || cmd == 3 {
+        let (title, mask, flag) = if cmd == 2 {
+            ("导入建筑", "Sponge v3 建筑\0*.schem\0", "--building")
+        } else {
+            (
+                "导入功能分区",
+                "SVoxel 分区\0*.regions.json;*.json\0",
+                "--regions",
+            )
+        };
+        let Some(path) = pick(hwnd, title, mask)? else {
+            return Ok(());
+        };
+        proc.arg(flag).arg(path);
+    }
+    let out = proc.output().map_err(|e| e.to_string())?;
+    let msg: serde_json::Value = serde_json::from_slice(if out.status.success() {
+        &out.stdout
+    } else {
+        &out.stderr
+    })
+    .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(msg["error"].as_str().unwrap_or("导入失败").to_owned());
+    }
+    let mut lines = vec![];
+    if let Some(which) = msg["waiting_for"].as_str() {
+        lines.push(
+            if which == "building" {
+                "已选分区，请继续导入同稿建筑。"
+            } else {
+                "已选建筑，请继续导入同稿功能分区。"
+            }
+            .into(),
+        );
+    } else {
+        let info = if msg["pair"].is_object() {
+            &msg["pair"]
+        } else {
+            &msg["proof"]
+        };
+        if let Some(id) = info["pair_id"].as_str() {
+            lines.push(format!(
+                "{}    ·    {}",
+                id,
+                match info["status"].as_str() {
+                    Some("ready") if info["can_plan"] == true => "配对通过，按正式流程复核后装修",
+                    Some("unassigned") => "仅查看建筑，尚未分区",
+                    _ => "仅预览，等待分区或结构复核",
+                }
+            ));
+            lines.push(format!(
+                "尺寸 {}　原点 {}　数据版本 {}",
+                info["size"], info["offset"], info["data_version"]
+            ));
+            if let Some(e) = info["blocked"].as_str() {
+                lines.push(e.to_owned())
+            }
+            if !msg["preview"].is_array() {
+                for level in info["levels"].as_array().into_iter().flatten() {
+                    for room in level["regions"].as_array().into_iter().flatten() {
+                        if lines.len() >= 14 {
+                            break;
+                        }
+                        lines.push(format!(
+                            "{}/{}　  {}　　{} 格",
+                            level["id"].as_str().unwrap_or(""),
+                            room["id"].as_str().unwrap_or(""),
+                            room["function"].as_str().unwrap_or(""),
+                            room["cells"]
+                        ));
+                    }
+                }
+            }
+            for row in msg["preview"].as_array().into_iter().flatten().take(12) {
+                lines.push(format!(
+                    "{}　  {}　　{} 格",
+                    row["room"]["id"].as_str().unwrap_or(""),
+                    row["room"]["function"].as_str().unwrap_or(""),
+                    row["cells"]
+                ))
+            }
+        } else {
+            lines.push("可以先选建筑，也可以先选分区。".into());
+        }
+    }
+    IMPORT.with_borrow_mut(|s| s.summary = lines);
+    BOOK.set(None);
+    Ok(())
+}
+fn home(dc: HDC, w: i32, h: i32) {
+    fill(dc, 0, 0, w, h, 0xf5f8fb);
+    text(dc, 38, 34, 29, 0x382e26, "MAIdesign   /   SVoxel 工作台");
+    text(
+        dc,
+        40,
+        87,
+        18,
+        0x65594e,
+        "选择同稿的建筑与分区。原文件保持不变，配对通过后再进入室内设计。",
+    );
+    for (i, title) in ["导入建筑", "导入功能分区", "切换作业", "打开验收图册"]
+        .iter()
+        .enumerate()
+    {
+        let x = 40 + i as i32 * 178;
+        fill(
+            dc,
+            x,
+            130,
+            x + 164,
+            179,
+            if i < 2 { 0x524727 } else { 0xe4ebec },
+        );
+        text(
+            dc,
+            x + 16,
+            144,
+            19,
+            if i < 2 { 0xffffff } else { 0x40372d },
+            title,
+        );
+    }
+    IMPORT.with_borrow(|s| {
+        let dir = s.job.as_ref().map_or(
+            "尚未选择作业，导入时请选择 design.json".to_owned(),
+            |p| p.display().to_string(),
+        );
+        text(dc, 40, 208, 17, 0x65594e, &dir);
+        for (i, row) in s.summary.iter().enumerate() {
+            text(dc, 40, 256 + 29 * i as i32, 18, 0x382e26, row);
+        }
+    });
+}
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     // The book belongs to the UI thread. GDI objects never outlive one paint.
     unsafe {
         match msg {
             WM_DESTROY => {
                 PostQuitMessage(0);
+                0
+            }
+            WM_KEYDOWN if w == 27 => {
+                BOOK.set(None);
+                InvalidateRect(hwnd, null(), 0);
+                0
+            }
+            WM_LBUTTONDOWN if BOOK.with_borrow(Option::is_none) => {
+                let (x, y) = (l as i16 as i32 - 40, (l >> 16) as i16 as i32);
+                if (130..179).contains(&y) && (0..712).contains(&x) && x % 178 < 164 {
+                    if let Err(e) = choose(hwnd, [2, 3, 4, 1][(x / 178) as usize]) {
+                        MessageBoxW(
+                            hwnd,
+                            wide(&e).as_ptr(),
+                            wide("MAIdesign · 未切换场景").as_ptr(),
+                            MB_ICONERROR,
+                        );
+                    }
+                    InvalidateRect(hwnd, null(), 0);
+                }
                 0
             }
             WM_KEYDOWN | WM_LBUTTONDOWN | WM_MOUSEWHEEL => {
@@ -589,6 +806,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                 BOOK.with_borrow_mut(|b| {
                     if let Some(book) = b {
                         book.paint(dc, r.right, r.bottom)
+                    } else {
+                        home(dc, r.right, r.bottom)
                     }
                 });
                 EndPaint(hwnd, &ps);
@@ -599,30 +818,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
     }
 }
 fn start() -> Result<()> {
-    let path = if let Some(arg) = std::env::args_os().nth(1) {
-        PathBuf::from(arg)
-    } else {
-        let mut buf = [0u16; 32768];
-        let filter = wide("MAIdesign 验收记录 (accepted.json)\0accepted.json\0JSON\0*.json\0");
-        let title = wide("打开作业目录中 .maidesign 下的 accepted.json");
-        let mut dialog = OPENFILENAMEW {
-            lStructSize: size_of::<OPENFILENAMEW>() as u32,
-            lpstrFilter: filter.as_ptr(),
-            lpstrTitle: title.as_ptr(),
-            lpstrFile: buf.as_mut_ptr(),
-            nMaxFile: buf.len() as u32,
-            Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
-            ..Default::default()
-        };
-        if unsafe { GetOpenFileNameW(&mut dialog) } == 0 {
-            return Ok(());
-        }
-        PathBuf::from(OsString::from_wide(
-            &buf[..buf.iter().position(|&c| c == 0).ok_or("invalid path")?],
-        ))
-    };
-    let book = Book::open(path)?;
-    BOOK.set(Some(book));
+    if let Some(arg) = std::env::args_os().nth(1) {
+        BOOK.set(Some(Book::open(PathBuf::from(arg))?));
+    }
     let class = wide("MAIdesignAtlas");
     unsafe {
         let h = GetModuleHandleW(null());
