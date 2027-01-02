@@ -133,8 +133,7 @@ fn house_twenty_seed_sweep() {
     let mut brief: Brief = json(include_bytes!("../examples/house/house20.json")).unwrap();
     for strict in [false, true] {
         brief.strict = strict;
-        let (mut scans, mut thaws, mut isolated, mut moves) = (0, 0, 0, 0);
-        let mut rounds = vec![];
+        let (mut isolated, mut accepted) = (0, 0);
         for seed in 0..256 {
             let out = solve(&s, &c, &brief, seed, Budget::default()).unwrap();
             assert_eq!(
@@ -154,22 +153,20 @@ fn house_twenty_seed_sweep() {
                 assert_eq!(n, 0)
             }
             isolated += usize::from(n > 0);
-            scans += out.trace.counters.scans;
-            thaws += out.trace.counters.thaws;
-            moves += out.trace.counters.moves;
-            rounds.push(out.trace.counters.round);
+            assert!(out.trace.posterior.is_none());
+            assert_eq!(out.trace.distribution, "NOT_COMPUTED");
+            let walk = out.trace.walk.unwrap();
+            assert_eq!(walk.rounds, 100);
+            accepted += walk.accepted;
         }
-        rounds.sort();
-        println!(
-            "strict={strict} passed=256 isolated_layouts={isolated} scans={scans} thaws={thaws} moves={moves} p95_round={} max_round={}",
-            rounds[243], rounds[255]
-        );
+        assert!(accepted > 0);
+        println!("strict={strict} passed=256 isolated_layouts={isolated} accepted={accepted}");
     }
 }
 
 #[test]
 #[ignore = "requires SVoxel 1.4.0 examples/workbench"]
-fn demand_and_position_evidence_pass_in_both_directions() {
+fn conditional_distribution_changes_without_reweighting_the_basins() {
     use maidesign::{
         audit::audit,
         brief::Brief,
@@ -213,10 +210,12 @@ fn demand_and_position_evidence_pass_in_both_directions() {
         .insert("日常用餐".to_owned(), 0.);
     let changed = run(&lower);
     let b = changed.trace.posterior.as_ref().unwrap();
-    assert_eq!((a.candidates, b.candidates), (1204, 1204));
+    assert_eq!((a.support, b.support), (1204, 1204));
     assert!(a.variants["guest"]["chair"] > b.variants["guest"]["chair"] + 0.25);
-    assert!(base.plan.as_ref().unwrap().omitted.is_empty());
-    assert_eq!(changed.plan.unwrap().omitted, ["guest"]);
+    assert_eq!(base.trace.condition.state, "A");
+    assert_eq!(changed.trace.condition.state, "A");
+    assert!((a.presence["guest"] - 0.993245736405626).abs() < 1e-12);
+    assert!((b.presence["guest"] - 0.155827864146528).abs() < 1e-12);
     assert_eq!(
         audit(&s, &c, &lower, base.plan.as_ref().unwrap())
             .unwrap_err()
@@ -241,14 +240,14 @@ fn demand_and_position_evidence_pass_in_both_directions() {
         narrowed.trace.equilibrium.states[0].activation,
         base.trace.equilibrium.states[0].activation
     );
-    assert!(d.rule_states["A"] < a.rule_states["A"] - 0.1);
+    assert_eq!(narrowed.trace.condition.state, base.trace.condition.state);
+    assert_eq!(base.trace.equilibrium.basins[0].probability, Some(0.25));
+    assert_eq!(narrowed.trace.equilibrium.basins[0].probability, Some(0.25));
+    assert!(d.support < a.support);
+    assert!((d.presence["guest"] - a.presence["guest"]).abs() > 1e-5);
     eprintln!(
-        "chair with dining=1 / dining=0 / masked: {:.6} {:.6} {:.6}; P(A) original / masked: {:.6} {:.6}",
-        a.variants["guest"]["chair"],
-        b.variants["guest"]["chair"],
-        d.variants["guest"]["chair"],
-        a.rule_states["A"],
-        d.rule_states["A"]
+        "P(guest|A) dining=1 / dining=0 / masked: {:.12} {:.12} {:.12}",
+        a.presence["guest"], b.presence["guest"], d.presence["guest"]
     );
     let cut = solve(
         &s,

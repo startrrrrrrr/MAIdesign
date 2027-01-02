@@ -48,7 +48,7 @@ fn reproduce_single_chair_kernel() {
     let s = Snapshot::new(Pair::parse(&schem, &doc, false).unwrap());
     let c = Catalog::load().unwrap();
     let b:Brief=serde_json::from_value(json!({
-        "schema":"mai.brief.v2","revision":1,"entry":[6,1,10],"targets":protected,"protected":protected,
+        "schema":"mai.brief.v3","revision":1,"entry":[6,1,10],"targets":protected,"protected":protected,
         "instances":[
             {"id":"table","region":["L","R"],"zone":"dining","models":["table"],"allowed_facings":[0,1]},
             {"id":"chair","region":["L","R"],"zone":"dining","models":["chair"],"required":false}

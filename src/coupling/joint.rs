@@ -11,6 +11,7 @@ pub struct KernelStats {
     pub support: usize,
     pub components: usize,
     pub iterations: u32,
+    pub converged: bool,
     pub residual: f64,
     pub marginal_tv: f64,
 }
@@ -28,6 +29,8 @@ pub struct Joint {
     pub rows: Vec<f64>,
     pub cols: Vec<f64>,
     pub entries: Vec<Entry>,
+    pub iterate_rows: Vec<f64>,
+    pub iterate_cols: Vec<f64>,
 }
 
 fn find(parent: &mut [usize], mut i: usize) -> usize {
@@ -43,7 +46,7 @@ fn tv(a: &[f64], b: &[f64]) -> f64 {
 pub fn normalize(log_weights: &[f64]) -> Result<Vec<f64>> {
     ensure(
         log_weights.iter().all(|v| v.is_finite()),
-        "候选对数权重非有限数",
+        "联合对数权重非有限数",
     )?;
     let max = log_weights
         .iter()
@@ -148,7 +151,8 @@ pub fn solve(
         }
         let residual = tv(&av, &u).max(tv(&bu, &v));
         let marginal_tv = tv(&u, &left).max(tv(&v, &right));
-        if residual.max(marginal_tv) <= num.tolerance {
+        let converged = residual.max(marginal_tv) <= num.tolerance;
+        if converged || iterations == num.iterations {
             return Ok(Joint {
                 stats: KernelStats {
                     rows,
@@ -156,21 +160,18 @@ pub fn solve(
                     support: entries.len(),
                     components,
                     iterations,
+                    converged,
                     residual,
                     marginal_tv,
                 },
-                rows: u,
-                cols: v,
+                // Validate the synchronous dynamics but sample from the known
+                // analytic marginals. Never introduce the iteration's tolerance into M.
+                rows: left,
+                cols: right,
+                iterate_rows: u,
+                iterate_cols: v,
                 entries,
             });
-        }
-        if iterations == num.iterations {
-            return Err(Error::new(
-                "BUDGET_EXHAUSTED",
-                format!(
-                    "条件核在 {iterations} 次迭代内未收敛，残差 {residual:e}，边际总变差 {marginal_tv:e}"
-                ),
-            ));
         }
         for (x, y) in u.iter_mut().zip(&av) {
             *x += num.damping * (y - *x)

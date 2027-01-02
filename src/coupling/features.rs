@@ -124,7 +124,7 @@ impl Feature {
         };
         ensure(ok, format!("无效的软特征或引用 {self:?}"))
     }
-    pub fn value(&self, s: &Snapshot, all: &PlacedMap<'_>, report: Option<&Report>) -> f64 {
+    pub fn value(&self, s: &Snapshot, all: &PlacedMap<'_>, report: &Report) -> f64 {
         use Feature::*;
         let get = |id: &String| all.get(id.as_str());
         match self {
@@ -233,10 +233,12 @@ impl Feature {
                 }
                 f64::from(best)
             }
-            Path { target, baseline } => report
-                .and_then(|r| r.paths[0].targets.iter().find(|(p, _)| p == target))
+            Path { target, baseline } => report.paths[0]
+                .targets
+                .iter()
+                .find(|(p, _)| p == target)
                 .map_or(0., |(_, d)| f64::from(*d) - f64::from(*baseline)),
-            Isolated => report.map_or(0., |r| r.paths.iter().map(|p| p.isolated as f64).sum()),
+            Isolated => report.paths.iter().map(|p| p.isolated as f64).sum(),
         }
     }
 }

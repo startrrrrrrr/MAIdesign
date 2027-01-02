@@ -49,8 +49,8 @@ try {
     $replay = Invoke-MaiExampleStep -Log 'coupled-audit.json' -Arguments @(
         'check', '--job', $job, '--brief', $small, '--plan', $sample
     )
-    if ($replay.status -ne 'FEASIBLE' -or $exact.trace.posterior.candidates -ne 1204 -or
-        $exact.matrices.rules.stats.marginal_tv -gt 1e-9 -or $exact.matrices.spatial.stats.marginal_tv -gt 1e-9) {
+    if ($replay.status -ne 'FEASIBLE' -or $exact.trace.posterior.support -ne 1204 -or
+        $exact.trace.distribution -ne 'EXACT' -or $exact.matrices.spatial.stats.marginal_tv -gt 1e-9) {
         throw 'Coupled table and chair example did not converge or failed independent replay.'
     }
     $null = Invoke-MaiExampleStep -Arguments @(
@@ -65,7 +65,7 @@ try {
     )
     if ($hand.report.instances -ne 6) { throw 'The manual six-piece plan failed.' }
     $solved = Invoke-MaiExampleStep -Log 'solve.json' -Arguments @(
-        'solve', '--job', $job, '--brief', $brief, '--seed', "$Seed", '--with-matrices', '--out', $layout
+        'solve', '--job', $job, '--brief', $brief, '--seed', "$Seed", '--out', $layout
     )
     $check = Invoke-MaiExampleStep -Log 'audit.json' -Arguments @(
         'check', '--job', $job, '--brief', $brief, '--plan', $layout
@@ -79,8 +79,10 @@ try {
     }
     [pscustomobject]@{
         Status = $check.status
-        JointLayouts = $exact.trace.posterior.candidates
-        ChairProbability = $exact.trace.posterior.variants.guest.chair
+        JointLayouts = $exact.trace.posterior.support
+        RuleState = $exact.trace.condition.state
+        ChairProbability = $exact.trace.posterior.presence.guest
+        WalkRounds = $solved.trace.walk.rounds
         MatrixReport = Join-Path $OutDir 'coupled.json'
         Instances = $check.report.instances
         SeatMarkers = $check.report.seat_markers

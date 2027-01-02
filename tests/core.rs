@@ -4,6 +4,7 @@ use maidesign::{
     audit::{audit, manual},
     brief::{Brief, Lock, Pose},
     catalog::Catalog,
+    coupling::Method,
     job::Job,
     pair::{Pair, Status},
     solver::{Budget, solve},
@@ -16,7 +17,7 @@ fn catalog() -> &'static Catalog {
     C.get_or_init(|| Catalog::load().unwrap())
 }
 fn brief(items: Value) -> Brief {
-    serde_json::from_value(json!({"schema":"mai.brief.v2","coupling":common::coupling(),"revision":1,"entry":[0,1,0],"targets":[[11,1,8]],"instances":items})).unwrap()
+    serde_json::from_value(json!({"schema":"mai.brief.v3","coupling":common::coupling(),"revision":1,"entry":[0,1,0],"targets":[[11,1,8]],"instances":items})).unwrap()
 }
 fn instance(id: &str, model: &str, zone: &str) -> Value {
     json!({"id":id,"models":[model],"region":["L","R"],"zone":zone})
@@ -120,7 +121,7 @@ fn floor_wall_ceiling_equipment_and_stale_inputs() {
 }
 
 #[test]
-fn exhaustive_scan_and_interruption() {
+fn initial_shape_does_not_restrict_the_exact_domain() {
     let s = scene(&[]);
     let mut b = brief(json!([
         instance("a", "table", "dining"),
@@ -134,42 +135,31 @@ fn exhaustive_scan_and_interruption() {
     b.groups = serde_json::from_value(json!([{"id":"set","members":["a","b"],
         "shape":[pose("a","table",[0,0,0],0),pose("b","chair",[-1,0,0],1)]}]))
     .unwrap();
-    let mut chosen = None;
-    for seed in 0..20 {
-        let r = solve(&s, catalog(), &b, seed, Budget::default()).unwrap();
-        assert_eq!(r.status, "FEASIBLE");
-        assert_eq!(r.trace.counters.thaws, 0);
-        if r.trace.counters.scans == 1 {
-            chosen = Some((seed, r));
-            break;
-        }
-    }
-    let (seed, r) = chosen.unwrap();
+
+    let r = solve(&s, catalog(), &b, 66, Budget::default()).unwrap();
+    let result = r.trace.posterior.as_ref().unwrap();
+    assert!(result.support > 32);
     assert!(
-        r.trace
-            .events
+        result.coordinates["a"]
             .iter()
-            .any(|e| e.kind == "SCAN_HIT" && e.tried > 16)
+            .any(|p| p.pose.at != [6, 1, 5])
     );
-    let pose = &r.plan.as_ref().unwrap().placements[0];
-    assert_eq!(pose.at, [6, 1, 5]);
-    let again = solve(&s, catalog(), &b, seed, Budget::default()).unwrap();
+    let repeat = solve(&s, catalog(), &b, 66, Budget::default()).unwrap();
     assert_eq!(
         serde_json::to_vec(&r).unwrap(),
-        serde_json::to_vec(&again).unwrap()
+        serde_json::to_vec(&repeat).unwrap()
     );
+    b.groups[0].lock_shape = true;
+    let rigid = solve(&s, catalog(), &b, 66, Budget::default()).unwrap();
+    assert_eq!(rigid.trace.posterior.unwrap().support, 1);
+    assert_eq!(rigid.plan.unwrap().placements[0].at, [6, 1, 5]);
     let budget = Budget {
         work: r.trace.counters.work - 1,
         ..Default::default()
     };
-    let stopped = solve(&s, catalog(), &b, seed, budget).unwrap();
-    assert_eq!(stopped.status, "BUDGET_EXHAUSTED");
-    assert!(stopped.plan.is_none());
-    assert_eq!(stopped.trace.counters.thaws, 0);
-    assert_eq!(
-        stopped.trace.events.last().unwrap().kind,
-        "SCAN_INTERRUPTED"
-    );
+    let cut = solve(&s, catalog(), &b, 66, budget).unwrap();
+    assert_eq!(cut.status, "BUDGET_EXHAUSTED");
+    assert!(cut.plan.is_none() && cut.trace.posterior.is_none());
 }
 
 #[test]
@@ -185,16 +175,17 @@ fn size_change_only_after_proof_and_only_when_authorized() {
         json!([{"id":"set","members":["a"],"shape":[pose("a","armchair",[0,0,0],0)]}]),
     )
     .unwrap();
+    b.coupling.method = Method::Metropolis;
     let ok = solve(&s, catalog(), &b, 9, Budget::default()).unwrap();
     assert_eq!(ok.status, "FEASIBLE");
-    assert_eq!(ok.trace.events[0].kind, "NO_RIGID_POSE");
-    assert_eq!(ok.trace.events[1].kind, "REFROZEN");
+    assert_eq!(ok.trace.walk.unwrap().released, ["set"]);
     let choices = ok.plan.unwrap().placements;
     assert_eq!(choices[0].model, "cloud");
-    b.groups[0].allow_rearrange = false;
+    b.groups[0].lock_shape = true;
     let rigid = solve(&s, catalog(), &b, 9, Budget::default()).unwrap();
     assert!(rigid.plan.is_none());
-    assert_eq!(rigid.trace.counters.thaws, 0);
+    assert_eq!(rigid.status, "INFEASIBLE");
+    assert!(rigid.trace.walk.unwrap().released.is_empty());
     assert_eq!(
         manual(&s, catalog(), &b, choices)
             .unwrap()
@@ -202,13 +193,13 @@ fn size_change_only_after_proof_and_only_when_authorized() {
             .issue
             .unwrap()
             .code,
-        "FROZEN_SHAPE"
+        "SHAPE_LOCK"
     );
-    b.groups[0].allow_rearrange = true;
+    b.groups[0].lock_shape = false;
     b.instances[0].lock.model = Some("armchair".into());
     let locked = solve(&s, catalog(), &b, 9, Budget::default()).unwrap();
     assert_eq!(locked.status, "INFEASIBLE");
-    assert_eq!(locked.trace.events[0].kind, "EMPTY_STATIC_DOMAIN");
+    assert_eq!(locked.trace.counters.layout_checks, 0);
     assert!(locked.plan.is_none());
 }
 
@@ -245,7 +236,7 @@ fn lounge_geometry_and_wrong_direction() {
 }
 
 #[test]
-fn fourth_round_moves_blocker_after_atomic_rollback() {
+fn collisions_zero_whole_combinations_and_prove_global_infeasibility() {
     let s = scene(&[]);
     let mut b = brief(json!([
         instance("mat", "welcome", "media"),
@@ -257,30 +248,12 @@ fn fourth_round_moves_blocker_after_atomic_rollback() {
         .flat_map(|x| (0..9).map(move |z| [x, 1, z]))
         .filter(|p| ![[3, 1, 3], [8, 1, 5]].contains(p))
         .collect();
-    let mut covered = false;
-    for seed in 0..32 {
-        let answer = solve(&s, catalog(), &b, seed, Budget::default()).unwrap();
-        assert_eq!(answer.status, "FEASIBLE", "{answer:?}");
-        if answer.trace.counters.moves != 0 {
-            assert_eq!(answer.trace.counters.round, 4);
-            assert!(answer.trace.counters.rollbacks > 0);
-            assert!(
-                answer
-                    .trace
-                    .events
-                    .iter()
-                    .any(|u| u.kind == "REPAIR_ROLLED_BACK")
-            );
-            let p = answer.plan.unwrap();
-            assert_eq!(p.placements.len(), 2);
-            assert_eq!(p.placements[0].at, [8, 1, 5]);
-            assert_eq!(p.placements[1].at, [3, 1, 3]);
-            assert!(audit(&s, catalog(), &b, &p).unwrap().passed());
-            covered = true;
-            break;
-        }
-    }
-    assert!(covered);
+    let outcome = solve(&s, catalog(), &b, 66, Budget::default()).unwrap();
+    let p = outcome.plan.unwrap();
+    assert_eq!(p.placements.len(), 2);
+    assert_eq!(p.placements[0].at, [8, 1, 5]);
+    assert_eq!(p.placements[1].at, [3, 1, 3]);
+    assert!(audit(&s, catalog(), &b, &p).unwrap().passed());
     b.instances[0].lock.at = Some([3, 1, 3]);
     let blocked = solve(
         &s,
@@ -293,16 +266,9 @@ fn fourth_round_moves_blocker_after_atomic_rollback() {
         },
     )
     .unwrap();
-    assert_eq!(blocked.status, "BUDGET_EXHAUSTED");
+    assert_eq!(blocked.status, "INFEASIBLE");
+    assert!(blocked.trace.counters.failures["OVERLAP"] > 0);
     assert!(blocked.plan.is_none());
-    assert!(blocked.trace.counters.rollbacks > 0);
-    assert!(
-        blocked
-            .trace
-            .events
-            .iter()
-            .any(|e| e.kind == "MOVE_ROLLED_BACK")
-    );
 }
 
 #[test]
@@ -344,7 +310,8 @@ fn support_is_real_geometry_even_if_parent_occurs_later() {
     let s = scene(&[]);
     let mut cake = instance("cake", "tea_duo", "dining");
     cake["support"] = "desk".into();
-    let b = brief(json!([cake, instance("desk", "table", "dining")]));
+    let mut b = brief(json!([cake, instance("desk", "table", "dining")]));
+    b.coupling.method = Method::Metropolis;
     let outcome = solve(&s, catalog(), &b, 66, Budget::default()).unwrap();
     assert_eq!(outcome.status, "FEASIBLE", "{outcome:?}");
     let mut p = outcome.plan.unwrap();
@@ -373,7 +340,7 @@ fn malformed_inputs_are_rejected_before_search() {
     )
     .unwrap();
     assert_eq!(timed.status, "BUDGET_EXHAUSTED");
-    assert_eq!(timed.trace.counters.thaws, 0);
+    assert!(timed.trace.posterior.is_none());
     b.groups =
         serde_json::from_value(json!([{"id":"one","members":["a"]},{"id":"two","members":["a"]}]))
             .unwrap();
@@ -401,6 +368,7 @@ fn hundred_furnishings_thirty_groups() {
     let template: Brief =
         serde_json::from_str(include_str!("../examples/house/house20.json")).unwrap();
     let mut b = brief(json!([]));
+    b.coupling.method = Method::Metropolis;
     b.strict = true;
     b.targets = vec![[51, 1, 32], [0, 1, 32], [51, 1, 0]];
     for n in 0..10 {
@@ -475,7 +443,7 @@ fn hundred_furnishings_thirty_groups() {
 }
 
 #[test]
-fn last_pose_and_independent_candidate_budget() {
+fn last_pose_and_independent_layout_budget() {
     let s = scene(&[]);
     let mut b = brief(json!([
         instance("a", "table", "dining"),
@@ -494,15 +462,11 @@ fn last_pose_and_independent_candidate_budget() {
     b.groups = serde_json::from_value(json!([{"id":"set","members":["a","b"],
         "shape":[pose("a","table",[0,0,0],0),pose("b","chair",[-1,0,0],1)]}]))
     .unwrap();
-    let seed = (0..256)
-        .find(|&seed| {
-            let answer = solve(&s, catalog(), &b, seed, Budget::default()).unwrap();
-            let hit = &answer.trace.events[0];
-            assert_eq!(hit.total, 18);
-            assert_eq!(answer.status, "FEASIBLE");
-            hit.kind == "SCAN_HIT" && hit.tried == 18
-        })
-        .unwrap();
+    let answer = solve(&s, catalog(), &b, 1, Budget::default()).unwrap();
+    assert_eq!(answer.trace.counters.layout_checks, 18);
+    assert_eq!(answer.status, "FEASIBLE");
+    assert!(answer.trace.posterior.unwrap().support > 1);
+    let seed = 1;
     let limited = solve(
         &s,
         catalog(),
@@ -515,10 +479,9 @@ fn last_pose_and_independent_candidate_budget() {
     )
     .unwrap();
     assert_eq!(limited.status, "BUDGET_EXHAUSTED");
-    assert_eq!(limited.trace.counters.thaws, 0);
-    assert_eq!(limited.trace.events[0].kind, "SCAN_INTERRUPTED");
-    assert_eq!(limited.trace.events[0].tried, 17);
-    assert!(limited.plan.is_none());
+    assert_eq!(limited.trace.counters.layout_checks, 17);
+    assert!(limited.trace.counters.hard_feasible > 0);
+    assert!(limited.plan.is_none() && limited.trace.posterior.is_none());
 }
 
 #[test]
@@ -539,9 +502,8 @@ fn strict_checks_the_final_pocket_even_if_the_first_move_cuts_it_off() {
     b.instances[0].lock.facing = Some(0);
     b.instances[1].lock.at = Some([3, 1, 0]);
     let out = solve(&s, catalog(), &b, 66, Budget::default()).unwrap();
-    assert_eq!(out.trace.events[0].group, "@near");
-    assert_eq!(out.trace.events[0].total, 1);
-    assert_eq!(out.trace.counters.thaws, 0);
+    assert_eq!(out.status, "FEASIBLE");
+    assert_eq!(out.trace.pose_counts["near"], 1);
     let mut plan = out.plan.unwrap();
     let report = audit(&s, catalog(), &b, &plan).unwrap().report.unwrap();
     assert_eq!((report.instances, report.paths[0].isolated), (2, 0));
@@ -614,12 +576,12 @@ fn pair_and_brief_changes_abort_the_final_write() {
 }
 
 #[test]
-fn probability_rules_drive_g_without_becoming_a_hard_mask() {
+fn probability_rules_weight_all_poses_without_becoming_a_hard_mask() {
     let s = scene(&[]);
     let mut b = brief(json!([instance("chair", "chair", "dining")]));
     b.instances[0].lock.at = Some([4, 1, 4]);
     b.coupling=serde_json::from_value(json!({
-        "method":"g","pool":3,
+        "method":"exact",
         "demand":{"network":{"fixed":["request"],"layers":[{"id":"group","nodes":["style"]},{"id":"pose","nodes":["face"]}],
             "w":[[1,0],[0,1],[0,0]]},"fixed":{"request":1},"starts":[{"id":"case","initial":{"style":0,"face":0}}]},
         "terms":[{"id":"north","feature":{"kind":"facing","item":"chair","direction":0},"weights":{"face":60},"bias":-30}]
@@ -628,12 +590,7 @@ fn probability_rules_drive_g_without_becoming_a_hard_mask() {
     let on = run(&b);
     let north = on.plan.unwrap().placements;
     assert_eq!(north[0].facing, 0);
-    assert!(
-        on.trace
-            .decisions
-            .iter()
-            .any(|d| d.probabilities.spatial_kernel.support == 4)
-    );
+    assert_eq!(on.trace.posterior.unwrap().spatial_kernel.support, 4);
     b.coupling.demand.fixed.insert("request".into(), 0.);
     let off = run(&b);
     assert_ne!(off.plan.unwrap().placements[0].facing, 0);

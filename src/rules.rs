@@ -234,12 +234,12 @@ pub fn transform(shape: &[Pose], origin: P, at: P, turn: u8) -> Vec<Pose> {
         .collect()
 }
 pub fn preserves_shape(g: &Group, placed: &PlacedMap<'_>) -> bool {
-    if g.allow_rearrange || g.shape.is_empty() {
+    if !g.lock_shape || g.shape.is_empty() {
         return true;
     }
     let root = &g.shape[0];
     let Some(found) = placed.get(root.id.as_str()) else {
-        return g.members.iter().all(|id| !placed.contains_key(id.as_str()));
+        return false;
     };
     let turn = (found.pose.facing + 4 - root.facing) % 4;
     transform(&g.shape, root.at, found.pose.at, turn)

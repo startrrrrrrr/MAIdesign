@@ -1,5 +1,5 @@
 {
-  "method": "g",
+  "method": "exact",
   "demand": {
     "network": "furn.v1",
     "fixed": {

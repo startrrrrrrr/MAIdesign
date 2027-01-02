@@ -1,4 +1,4 @@
-//! Chapters 10–12. Rows send signed influences to columns. All layers use
+//! Rows send signed influences to columns. All layers use
 //! the same old vector in a step, including edges in the reverse direction.
 use crate::{Error, Result, ensure, label};
 use serde::{Deserialize, Serialize};
@@ -29,13 +29,10 @@ pub enum Matrix {
 #[serde(deny_unknown_fields)]
 pub struct Start {
     pub id: String,
-    #[serde(default = "one")]
-    pub prior: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prior: Option<f64>,
     #[serde(default)]
     pub initial: Values,
-}
-fn one() -> f64 {
-    1.0
 }
 fn default_damping() -> f64 {
     0.8
@@ -78,6 +75,7 @@ impl Numerics {
 #[serde(deny_unknown_fields)]
 pub struct Demand {
     pub network: Matrix,
+    #[serde(default)]
     pub fixed: Values,
     pub starts: Vec<Start>,
     #[serde(default)]
@@ -86,7 +84,7 @@ pub struct Demand {
 #[derive(Debug, Clone, Serialize)]
 pub struct Equilibrium {
     pub id: String,
-    pub prior: f64,
+    pub initial_probability: Option<f64>,
     pub activation: Values,
     pub iterations: u32,
     pub residual: f64,
@@ -94,11 +92,18 @@ pub struct Equilibrium {
     pub undriven: Vec<String>,
 }
 #[derive(Debug, Clone, Serialize)]
+pub struct Basin {
+    pub starts: Vec<String>,
+    pub probability: Option<f64>,
+}
+#[derive(Debug, Clone, Serialize)]
 pub struct Solution {
     pub matrix_hash: String,
     pub layers: Vec<Layer>,
     pub fixed: Values,
+    pub unspecified: Vec<String>,
     pub states: Vec<Equilibrium>,
+    pub basins: Vec<Basin>,
 }
 impl Matrix {
     pub fn expand(&self) -> Result<Network> {
@@ -132,7 +137,7 @@ impl Demand {
         let m = network.fixed.len();
         let n = free.len();
         ensure(
-            n > 0
+            m + n > 0
                 && network
                     .fixed
                     .iter()
@@ -142,36 +147,43 @@ impl Demand {
         )?;
         ensure(
             network.w.len() == m + n
-                && network.w.iter().enumerate().all(|(i, row)| {
-                    row.len() == n
-                        && row
-                            .iter()
-                            .enumerate()
-                            .all(|(j, w)| w.abs() <= 1. && (i != m + j || *w == 0.))
-                }),
-            "W 形状应为 (固定源数+自由源数)×自由目标数，权重在 [-1,1] 内，自作用为零",
+                && network
+                    .w
+                    .iter()
+                    .all(|row| row.len() == n && row.iter().all(|w| w.is_finite())),
+            "W 形状应为 (固定源数+自由源数)×自由目标数，权重应为有限数",
         )?;
         let unit = |x: &f64| (0.0..=1.0).contains(x);
         ensure(
-            self.fixed.len() == m
-                && network
-                    .fixed
-                    .iter()
-                    .all(|name| self.fixed.get(name).is_some_and(unit)),
-            "必须逐项给出固定需求，值域为 [0,1]",
+            self.fixed
+                .iter()
+                .all(|(name, v)| network.fixed.contains(name) && unit(v)),
+            "固定需求必须引用已声明的节点，值域为 [0,1]",
         )?;
+        // An omitted stimulus contributes no drive. It cannot veto an object.
+        let mut fixed = self.fixed.clone();
+        let unspecified: Vec<_> = network
+            .fixed
+            .iter()
+            .filter(|k| !fixed.contains_key(*k))
+            .cloned()
+            .collect();
+        for name in &unspecified {
+            fixed.insert(name.clone(), 0.);
+        }
         let mut ids = BTreeSet::new();
-        let total: f64 = self.starts.iter().map(|s| s.prior).sum();
+        let specified = self.starts.iter().any(|s| s.prior.is_some());
+        let total: f64 = self.starts.iter().filter_map(|s| s.prior).sum();
         ensure(
-            total.is_finite()
-                && total > 0.
+            !self.starts.is_empty()
+                && (!specified || (total.is_finite() && total > 0.))
                 && self.starts.iter().all(|s| {
                     label(&s.id)
                         && ids.insert(&s.id)
-                        && s.prior >= 0.
+                        && (!specified || s.prior.is_some_and(|p| p >= 0.))
                         && s.initial.iter().all(|(k, v)| free.contains(k) && unit(v))
                 }),
-            "需求初值、先验或状态标识无效",
+            "需要合法的初值及唯一标识，初值权重应全部提供且总和为正，或全部省略",
         )?;
         let mut targets = vec![Vec::new(); n];
         let mut base = vec![(0., 0.); n];
@@ -181,7 +193,7 @@ impl Demand {
                     continue;
                 }
                 if i < m {
-                    let v = self.fixed[&network.fixed[i]];
+                    let v = fixed[&network.fixed[i]];
                     if w > 0. {
                         base[j].0 += w * v
                     } else {
@@ -194,9 +206,6 @@ impl Demand {
         }
         let mut states = vec![];
         for start in &self.starts {
-            if start.prior == 0. {
-                continue;
-            }
             let mut x: Vec<f64> = free
                 .iter()
                 .map(|k| start.initial.get(k).copied().unwrap_or(0.5))
@@ -215,6 +224,7 @@ impl Demand {
                             neg -= w * x[i]
                         }
                     }
+                    ensure((p + neg).is_finite(), "规则驱动总量溢出")?;
                     let dx = if p + neg == 0. {
                         undriven.push(free[j].clone());
                         0.
@@ -228,7 +238,7 @@ impl Demand {
                 if residual.max(gap) <= self.numerics.tolerance {
                     states.push(Equilibrium {
                         id: start.id.clone(),
-                        prior: start.prior / total,
+                        initial_probability: start.prior.map(|p| p / total),
                         activation: free.iter().cloned().zip(x).collect(),
                         iterations: step,
                         residual,
@@ -249,11 +259,36 @@ impl Demand {
                 std::mem::swap(&mut x, &mut next);
             }
         }
+        // Only an explicitly supplied discrete initial measure gives basin masses.
+        let mut basins: Vec<Basin> = Vec::new();
+        let mut representatives: Vec<&Equilibrium> = vec![];
+        for state in &states {
+            let matching = representatives.iter().position(|other| {
+                state
+                    .activation
+                    .iter()
+                    .all(|(name, v)| (other.activation[name] - v).abs() <= self.numerics.tolerance)
+            });
+            if let Some(i) = matching {
+                basins[i].starts.push(state.id.clone());
+                if let Some(p) = state.initial_probability {
+                    *basins[i].probability.get_or_insert(0.) += p;
+                }
+            } else {
+                representatives.push(state);
+                basins.push(Basin {
+                    starts: vec![state.id.clone()],
+                    probability: state.initial_probability,
+                });
+            }
+        }
         Ok(Solution {
             matrix_hash: crate::fingerprint(&network)?,
             layers: network.layers,
-            fixed: self.fixed.clone(),
+            fixed,
+            unspecified,
             states,
+            basins,
         })
     }
 }

@@ -9,7 +9,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
-pub const RULES: &str = "mai.rules.v2";
+pub const RULES: &str = "mai.rules.v3";
 fn yes() -> bool {
     true
 }
@@ -102,11 +102,11 @@ impl Instance {
 pub struct Group {
     pub id: String,
     pub members: Vec<String>,
-    /// A preferred shape in any shared coordinate frame. Translation and rotation are free.
+    /// An initial relative configuration. Only an explicit user lock restricts the hard mask.
     #[serde(default)]
     pub shape: Vec<Pose>,
-    #[serde(default = "yes")]
-    pub allow_rearrange: bool,
+    #[serde(default)]
+    pub lock_shape: bool,
 }
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
@@ -184,7 +184,7 @@ impl Plan {
             .map(|i| i.id.clone())
             .collect();
         Ok(Self {
-            schema: "mai.plan.v2".into(),
+            schema: "mai.plan.v3".into(),
             rules: RULES.into(),
             base_hash: s.pair().base_hash().into(),
             catalog_hash: c.hash().into(),
@@ -196,7 +196,7 @@ impl Plan {
         })
     }
     pub fn verify(&self, s: &Snapshot, c: &Catalog, b: &Brief) -> Result<()> {
-        ensure(self.schema == "mai.plan.v2", "不支持的计划格式")?;
+        ensure(self.schema == "mai.plan.v3", "不支持的计划格式")?;
         if self.rules != RULES
             || self.base_hash != s.pair().base_hash()
             || self.catalog_hash != c.hash()
@@ -227,8 +227,8 @@ impl Brief {
     pub fn validate(&self, s: &Snapshot, c: &Catalog) -> Result<()> {
         s.require_ready()?;
         ensure(
-            self.schema == "mai.brief.v2",
-            "需要含需求矩阵的 mai.brief.v2",
+            self.schema == "mai.brief.v3",
+            "需要含需求矩阵的 mai.brief.v3",
         )?;
         ensure(!self.instances.is_empty(), "委托没有实例")?;
         let inside = |p: &P| s.grid().index(*p).is_some();
@@ -324,8 +324,14 @@ impl Brief {
                 "套组重复、空组或成员归属冲突",
             )?;
             ensure(
-                g.allow_rearrange || !g.shape.is_empty(),
-                "禁止重排时须声明固定的组形",
+                g.members
+                    .iter()
+                    .all(|id| ids[id.as_str()].region == ids[g.members[0].as_str()].region),
+                "家具套组应在同一分区，跨房间关系通过规则表达",
+            )?;
+            ensure(
+                !g.lock_shape || !g.shape.is_empty(),
+                "锁定套组构型时须声明完整的 shape",
             )?;
             if !g.shape.is_empty() {
                 let mut seen = HashSet::new();
@@ -339,14 +345,6 @@ impl Brief {
                                 && valid_point(v.at)
                         }),
                     "套组原形必须完整且模型合法",
-                )?;
-            }
-        }
-        for ins in &self.instances {
-            if !owners.contains(&ins.id) {
-                ensure(
-                    !group_ids.contains(&format!("@{}", ins.id)),
-                    "套组名与自动单件套组重名",
                 )?;
             }
         }

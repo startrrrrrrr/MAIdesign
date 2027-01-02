@@ -45,7 +45,7 @@ fn cli_round_trip_does_not_overwrite() {
     assert_eq!(snap["standing_yzx_spans"], json!([[108, 108]]));
     let c = call(d, &["catalog", "--model", "sofa"], 0);
     assert_eq!(c["count"], 146);
-    let mut brief = json!({"schema":"mai.brief.v2","coupling":common::coupling(),"revision":1,"entry":[0,1,0],"instances":[
+    let mut brief = json!({"schema":"mai.brief.v3","coupling":common::coupling(),"revision":1,"entry":[0,1,0],"instances":[
         {"id":"a","region":["L","R"],"models":["chair"],"zone":"dining","min_seats":1}
     ]});
     fs::write(d.join("brief.json"), brief.to_string()).unwrap();

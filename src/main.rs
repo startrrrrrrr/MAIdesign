@@ -27,7 +27,7 @@ struct Request {
     /// 作业目录
     #[arg(long)]
     job: PathBuf,
-    /// 包含耦合规则的 mai.brief.v2 委托
+    /// 包含耦合规则的 mai.brief.v3 委托
     #[arg(long)]
     brief: PathBuf,
     /// 验收成功时新建计划文件，不覆盖已有文件
@@ -94,12 +94,12 @@ enum Command {
         budget: u64,
         #[arg(long, default_value_t = 100)]
         rounds: u32,
-        /// 候选整屋检查次数上限，独立终审不受此限
+        /// 完整布局检查次数上限，独立终审不受此限
         #[arg(long)]
         check_budget: Option<u64>,
         #[arg(long)]
         timeout_ms: Option<u64>,
-        /// 在成功报告中输出最终 M、双向条件核、边际分布和索引
+        /// 精确模式附带 M、双向条件核、边际分布和索引
         #[arg(long)]
         with_matrices: bool,
     },
@@ -206,6 +206,11 @@ fn run(cmd: Command) -> Result<Value> {
             with_matrices,
         } => {
             let ctx = Context::open(&req)?;
+            if with_matrices && ctx.brief.coupling.method != maidesign::coupling::Method::Exact {
+                return Err(Error::input(
+                    "--with-matrices 只适用于完整求和的 exact 模式",
+                ));
+            }
             let limit = maidesign::solver::Budget {
                 work: budget,
                 rounds,
@@ -259,6 +264,7 @@ fn main() -> ExitCode {
                         | "INVALID_INPUT"
                         | "BUDGET_EXHAUSTED"
                         | "INFEASIBLE"
+                        | "ZERO_MASS"
                         | "STALE_BASE"
                 )
             );

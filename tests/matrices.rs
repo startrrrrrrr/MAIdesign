@@ -88,18 +88,19 @@ fn two_way_kernel_masks_empty_states_and_conditions_sampling() {
         "EMPTY_SUPPORT"
     );
     assert_eq!(joint::normalize(&[1000., 1000.]).unwrap(), [0.5, 0.5]);
-    assert_eq!(
-        joint::solve(
-            2,
-            2,
-            &[(0, 0, 1.), (1, 0, 1.), (0, 1, 1.)],
-            &Numerics {
-                iterations: 1,
-                ..Default::default()
-            }
-        )
-        .unwrap_err()
-        .status,
-        "BUDGET_EXHAUSTED"
-    );
+    let early = joint::solve(
+        2,
+        2,
+        &[(0, 0, 1.), (1, 0, 1.), (0, 1, 1.)],
+        &Numerics {
+            iterations: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(!early.stats.converged);
+    assert_eq!(early.stats.iterations, 1);
+    assert!((early.rows[0] - 2. / 3.).abs() < 1e-14);
+    assert!((early.iterate_rows[0] - 0.7).abs() < 1e-14);
+    assert_eq!(early.iterate_rows, early.iterate_cols);
 }

@@ -138,7 +138,7 @@ impl<'a> Checker<'a> {
             if (!partial || g.members.iter().all(|id| all.contains_key(id.as_str())))
                 && !preserves_shape(g, &all)
             {
-                return Err(Issue::new("FROZEN_SHAPE", &[&g.id], None));
+                return Err(Issue::new("SHAPE_LOCK", &[&g.id], None));
             }
         }
         for (&id, o) in &all {

@@ -1,5 +1,5 @@
 {
-  "schema": "mai.brief.v2",
+  "schema": "mai.brief.v3",
   "revision": 1,
   "entry": [1, 1, 9],
   "targets": [[18, 7, 12], [18, 1, 11]],
@@ -24,7 +24,7 @@
   ],
   "hard_relations": [{"id":"sit_left","kind":"faces","from":"left","to":"dining"},{"id":"sit_right","kind":"faces","from":"right","to":"dining"},{"id":"read_at_desk","kind":"faces","from":"reader","to":"desk"}],
   "coupling": {
-    "method": "g",
+    "method": "metropolis",
     "demand": {
       "network": "furn.v1",
       "fixed": {
@@ -106,7 +106,6 @@
         },
         "bias": 1.35
       }
-    ],
-    "pool": 3
+    ]
   }
 }

@@ -1,5 +1,5 @@
 {
-  "schema": "mai.brief.v2",
+  "schema": "mai.brief.v3",
   "revision": 1,
   "entry": [1, 1, 9],
   "targets": [
@@ -302,7 +302,7 @@
     }
   ],
   "coupling": {
-    "method": "g",
+    "method": "metropolis",
     "demand": {
       "network": "furn.v1",
       "fixed": {
@@ -574,7 +574,6 @@
           "连续留白": -2
         }
       }
-    ],
-    "pool": 3
+    ]
   }
 }
