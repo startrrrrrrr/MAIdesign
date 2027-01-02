@@ -1,0 +1,112 @@
+{
+  "schema": "mai.brief.v2",
+  "revision": 1,
+  "entry": [1, 1, 9],
+  "targets": [[18, 7, 12], [18, 1, 11]],
+  "strict": true,
+  "protected": [[17, 1, 5]],
+  "instances": [
+    {"id":"dining","region":["一层","dine"],"zone":"dining","models":["table"]},
+    {"id":"left","region":["一层","dine"],"zone":"dining","models":["chair","linen_chair"],"min_seats":1},
+    {"id":"right","region":["一层","dine"],"zone":"dining","models":["chair"],"min_seats":1},
+    {"id":"cake","region":["一层","dine"],"zone":"dining","models":["tea_duo"],"support":"dining"},
+    {"id":"desk","region":["二层","study"],"zone":"study","models":["table"],"lock":{"at":[19,7,11],"facing":0}},
+    {"id":"reader","region":["二层","study"],"zone":"reading","models":["linen_chair"],"min_seats":1}
+  ],
+  "groups": [
+    {"id":"meal","members":["dining","left","right","cake"],"shape":[
+      {"id":"dining","model":"table","at":[0,0,0],"facing":0},
+      {"id":"left","model":"chair","at":[-1,0,0],"facing":1},
+      {"id":"right","model":"chair","at":[2,0,0],"facing":3},
+      {"id":"cake","model":"tea_duo","at":[0,1,0],"facing":0}
+    ]},
+    {"id":"reading","members":["desk","reader"]}
+  ],
+  "hard_relations": [{"id":"sit_left","kind":"faces","from":"left","to":"dining"},{"id":"sit_right","kind":"faces","from":"right","to":"dining"},{"id":"read_at_desk","kind":"faces","from":"reader","to":"desk"}],
+  "coupling": {
+    "method": "g",
+    "demand": {
+      "network": "furn.v1",
+      "fixed": {
+        "多人交流": 1,
+        "日常用餐": 1,
+        "通道畅通": 1,
+        "大块活动空间": 1,
+        "充足收纳": 1
+      },
+      "starts": [
+        {
+          "id": "平衡"
+        }
+      ]
+    },
+    "terms": [
+      {
+        "id": "保留通道",
+        "feature": {
+          "kind": "isolated"
+        },
+        "weights": {
+          "通道保留": -1
+        }
+      },
+      {
+        "id": "用餐组靠墙",
+        "feature": {
+          "kind": "wall_fraction",
+          "items": [
+            "dining",
+            "left",
+            "right"
+          ]
+        },
+        "weights": {
+          "家具靠墙": 2.6
+        }
+      },
+      {
+        "id": "用餐留白",
+        "feature": {
+          "kind": "free_square",
+          "region": [
+            "一层",
+            "dine"
+          ]
+        },
+        "weights": {
+          "连续留白": 2.6
+        }
+      },
+      {
+        "id": "主通道步数",
+        "feature": {
+          "kind": "path",
+          "target": [
+            18,
+            1,
+            11
+          ],
+          "baseline": 19
+        },
+        "weights": {
+          "通道保留": -0.65
+        }
+      },
+      {
+        "id": "椅背靠墙",
+        "feature": {
+          "kind": "wall_fraction",
+          "items": [
+            "reader"
+          ],
+          "back": true
+        },
+        "weights": {
+          "家具靠墙": 4
+        },
+        "bias": 1.35
+      }
+    ],
+    "pool": 3
+  }
+}

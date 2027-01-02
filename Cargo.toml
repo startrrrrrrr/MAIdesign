@@ -1,0 +1,23 @@
+[package]
+name = "maidesign"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.89"
+description = "MAI furniture planning and independent layout verification for SVoxel buildings"
+license-file = "LICENSE"
+publish = false
+
+[[bin]]
+name = "mai"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+flate2 = "1"
+sha2 = "0.10"
+tempfile = "3"
+
+[profile.release]
+strip = true

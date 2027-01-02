@@ -1,0 +1,8 @@
+[
+  {"id":"dining","model":"table","at":[18,1,4],"facing":0},
+  {"id":"left","model":"chair","at":[17,1,4],"facing":1},
+  {"id":"right","model":"chair","at":[20,1,4],"facing":3},
+  {"id":"cake","model":"tea_duo","at":[18,2,4],"facing":0},
+  {"id":"desk","model":"table","at":[19,7,11],"facing":0},
+  {"id":"reader","model":"linen_chair","at":[19,7,12],"facing":0}
+]

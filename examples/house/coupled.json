@@ -1,0 +1,188 @@
+{
+  "schema": "mai.brief.v2",
+  "revision": 1,
+  "entry": [
+    1,
+    1,
+    9
+  ],
+  "targets": [
+    [
+      18,
+      7,
+      12
+    ],
+    [
+      18,
+      1,
+      11
+    ]
+  ],
+  "instances": [
+    {
+      "id": "desk",
+      "region": [
+        "一层",
+        "dine"
+      ],
+      "zone": "dining",
+      "models": [
+        "table"
+      ],
+      "lock": {
+        "at": [
+          18,
+          1,
+          4
+        ]
+      }
+    },
+    {
+      "id": "guest",
+      "region": [
+        "一层",
+        "dine"
+      ],
+      "zone": "dining",
+      "models": [
+        "chair"
+      ],
+      "min_seats": 1,
+      "required": false
+    }
+  ],
+  "coupling": {
+    "method": "exact",
+    "demand": {
+      "network": "furn.v1",
+      "fixed": {
+        "多人交流": 1,
+        "日常用餐": 1,
+        "通道畅通": 1,
+        "大块活动空间": 1,
+        "充足收纳": 1
+      },
+      "starts": [
+        {
+          "id": "A",
+          "prior": 1,
+          "initial": {
+            "大餐桌": 0.85,
+            "成组餐椅": 0.85,
+            "多人沙发": 0.16,
+            "相向座位": 0.16,
+            "连续留白": 0.16,
+            "家具靠墙": 0.16
+          }
+        },
+        {
+          "id": "B",
+          "prior": 1,
+          "initial": {
+            "大餐桌": 0.16,
+            "成组餐椅": 0.16,
+            "多人沙发": 0.85,
+            "相向座位": 0.85,
+            "连续留白": 0.16,
+            "家具靠墙": 0.16
+          }
+        },
+        {
+          "id": "C",
+          "prior": 1,
+          "initial": {
+            "大餐桌": 0.16,
+            "成组餐椅": 0.16,
+            "多人沙发": 0.16,
+            "相向座位": 0.16,
+            "连续留白": 0.85,
+            "家具靠墙": 0.85
+          }
+        },
+        {
+          "id": "D",
+          "prior": 1,
+          "initial": {
+            "大餐桌": 0.16,
+            "成组餐椅": 0.16,
+            "多人沙发": 0.16,
+            "相向座位": 0.16,
+            "连续留白": 0.16,
+            "家具靠墙": 0.16
+          }
+        }
+      ]
+    },
+    "presence_prior": {
+      "guest": 0.2
+    },
+    "left": [
+      "desk"
+    ],
+    "terms": [
+      {
+        "id": "选择座椅",
+        "feature": {
+          "kind": "present",
+          "item": "guest"
+        },
+        "weights": {
+          "成组餐椅": 4
+        },
+        "bias": -0.72
+      },
+      {
+        "id": "临桌",
+        "feature": {
+          "kind": "adjacent",
+          "a": "guest",
+          "b": "desk"
+        },
+        "weights": {
+          "成组餐椅": 8
+        }
+      },
+      {
+        "id": "朝桌",
+        "feature": {
+          "kind": "relation",
+          "test": {
+            "id": "朝向",
+            "kind": "faces",
+            "from": "guest",
+            "to": "desk"
+          }
+        },
+        "weights": {
+          "成组餐椅": 8
+        }
+      },
+      {
+        "id": "用餐区留白",
+        "feature": {
+          "kind": "free_square",
+          "region": [
+            "一层",
+            "dine"
+          ]
+        },
+        "weights": {
+          "连续留白": 2.6
+        }
+      },
+      {
+        "id": "背靠实墙",
+        "feature": {
+          "kind": "wall_fraction",
+          "items": [
+            "guest"
+          ],
+          "back": true
+        },
+        "weights": {
+          "家具靠墙": 2.6
+        }
+      }
+    ]
+  }
+}

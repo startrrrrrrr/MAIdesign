@@ -1,0 +1,580 @@
+{
+  "schema": "mai.brief.v2",
+  "revision": 1,
+  "entry": [1, 1, 9],
+  "targets": [
+    [18, 7, 12],
+    [18, 1, 11]
+  ],
+  "strict": true,
+  "protected": [
+    [17, 1, 5]
+  ],
+  "instances": [
+    {
+      "id": "dining",
+      "region": ["一层", "dine"],
+      "zone": "dining",
+      "models": [
+        "table"
+      ]
+    },
+    {
+      "id": "left",
+      "region": ["一层", "dine"],
+      "zone": "dining",
+      "models": ["chair", "linen_chair"],
+      "min_seats": 1
+    },
+    {
+      "id": "right",
+      "region": ["一层", "dine"],
+      "zone": "dining",
+      "models": [
+        "chair"
+      ],
+      "min_seats": 1
+    },
+    {
+      "id": "cake",
+      "region": ["一层", "dine"],
+      "zone": "dining",
+      "models": [
+        "tea_duo"
+      ],
+      "support": "dining"
+    },
+    {
+      "id": "desk",
+      "region": ["二层", "study"],
+      "zone": "study",
+      "models": [
+        "table"
+      ],
+      "lock": {
+        "at": [19, 7, 11],
+        "facing": 0
+      }
+    },
+    {
+      "id": "reader",
+      "region": ["二层", "study"],
+      "zone": "reading",
+      "models": ["linen_chair", "chair"],
+      "min_seats": 1
+    },
+    {
+      "id": "sofaA",
+      "region": ["一层", "live"],
+      "zone": "conversation",
+      "models": [
+        "sofa"
+      ],
+      "min_seats": 2
+    },
+    {
+      "id": "sofaB",
+      "region": ["一层", "live"],
+      "zone": "conversation",
+      "models": [
+        "linen_sofa"
+      ],
+      "min_seats": 2
+    },
+    {
+      "id": "tea",
+      "region": ["一层", "live"],
+      "zone": "conversation",
+      "models": [
+        "coffee_compact"
+      ]
+    },
+    {
+      "id": "bed",
+      "region": ["二层", "sleep"],
+      "zone": "sleep",
+      "models": [
+        "single_bed"
+      ],
+      "approach": [
+        [-1, 0, 1]
+      ]
+    },
+    {
+      "id": "toy",
+      "region": ["二层", "sleep"],
+      "zone": "sleep",
+      "models": [
+        "pokeblocks:pokedoll_eevee"
+      ],
+      "support": "bed"
+    },
+    {
+      "id": "lamp",
+      "region": ["二层", "sleep"],
+      "zone": "sleep",
+      "models": [
+        "nightstand"
+      ]
+    },
+    {
+      "id": "pc",
+      "region": ["二层", "study"],
+      "zone": "study",
+      "models": [
+        "cobblemon:pc"
+      ]
+    },
+    {
+      "id": "books",
+      "region": ["二层", "study"],
+      "zone": "study",
+      "models": [
+        "books"
+      ],
+      "approach": [
+        [0, 0, -1]
+      ]
+    },
+    {
+      "id": "art",
+      "region": ["二层", "study"],
+      "zone": "study",
+      "models": [
+        "picture"
+      ]
+    },
+    {
+      "id": "fern",
+      "region": ["一层", "dine"],
+      "zone": "dining",
+      "models": [
+        "fern_basket"
+      ]
+    },
+    {
+      "id": "rug",
+      "region": ["一层", "entry"],
+      "zone": "circulation",
+      "models": [
+        "welcome"
+      ]
+    },
+    {
+      "id": "cabinet",
+      "region": ["一层", "live"],
+      "zone": "media",
+      "models": [
+        "console"
+      ]
+    },
+    {
+      "id": "radio",
+      "region": ["一层", "live"],
+      "zone": "media",
+      "models": [
+        "table_radio"
+      ],
+      "support": "cabinet"
+    },
+    {
+      "id": "shelf",
+      "region": ["一层", "dine"],
+      "zone": "dining",
+      "models": [
+        "cup_shelf"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "id": "meal",
+      "members": [
+        "dining",
+        "left",
+        "right",
+        "cake"
+      ],
+      "shape": [
+        {
+          "id": "dining",
+          "model": "table",
+          "at": [0, 0, 0],
+          "facing": 0
+        },
+        {
+          "id": "left",
+          "model": "chair",
+          "at": [-1, 0, 0],
+          "facing": 1
+        },
+        {
+          "id": "right",
+          "model": "chair",
+          "at": [2, 0, 0],
+          "facing": 3
+        },
+        {
+          "id": "cake",
+          "model": "tea_duo",
+          "at": [0, 1, 0],
+          "facing": 0
+        }
+      ]
+    },
+    {
+      "id": "reading",
+      "members": ["desk", "reader"]
+    },
+    {
+      "id": "lounge",
+      "members": [
+        "sofaA",
+        "sofaB",
+        "tea"
+      ],
+      "shape": [
+        {
+          "id": "sofaA",
+          "model": "sofa",
+          "at": [2, 0, 0],
+          "facing": 2
+        },
+        {
+          "id": "sofaB",
+          "model": "linen_sofa",
+          "at": [0, 0, 6],
+          "facing": 0
+        },
+        {
+          "id": "tea",
+          "model": "coffee_compact",
+          "at": [0, 0, 2],
+          "facing": 0
+        }
+      ]
+    },
+    {
+      "id": "bedside",
+      "members": [
+        "bed",
+        "toy",
+        "lamp"
+      ],
+      "shape": [
+        {
+          "id": "bed",
+          "model": "single_bed",
+          "at": [0, 0, 0],
+          "facing": 0
+        },
+        {
+          "id": "toy",
+          "model": "pokeblocks:pokedoll_eevee",
+          "at": [1, 1, 3],
+          "facing": 0
+        },
+        {
+          "id": "lamp",
+          "model": "nightstand",
+          "at": [2, 0, 3],
+          "facing": 0
+        }
+      ]
+    },
+    {
+      "id": "music",
+      "members": ["cabinet", "radio"],
+      "shape": [
+        {
+          "id": "cabinet",
+          "model": "console",
+          "at": [0, 0, 0],
+          "facing": 0
+        },
+        {
+          "id": "radio",
+          "model": "table_radio",
+          "at": [0, 1, 0],
+          "facing": 0
+        }
+      ]
+    }
+  ],
+  "coupling": {
+    "method": "g",
+    "demand": {
+      "network": "furn.v1",
+      "fixed": {
+        "多人交流": 1,
+        "日常用餐": 1,
+        "通道畅通": 1,
+        "大块活动空间": 1,
+        "充足收纳": 1
+      },
+      "starts": [
+        {
+          "id": "A",
+          "prior": 1,
+          "initial": {
+            "大餐桌": 0.85,
+            "成组餐椅": 0.85,
+            "多人沙发": 0.16,
+            "相向座位": 0.16,
+            "连续留白": 0.16,
+            "家具靠墙": 0.16
+          }
+        },
+        {
+          "id": "B",
+          "prior": 1,
+          "initial": {
+            "大餐桌": 0.16,
+            "成组餐椅": 0.16,
+            "多人沙发": 0.85,
+            "相向座位": 0.85,
+            "连续留白": 0.16,
+            "家具靠墙": 0.16
+          }
+        },
+        {
+          "id": "C",
+          "prior": 1,
+          "initial": {
+            "大餐桌": 0.16,
+            "成组餐椅": 0.16,
+            "多人沙发": 0.16,
+            "相向座位": 0.16,
+            "连续留白": 0.85,
+            "家具靠墙": 0.85
+          }
+        },
+        {
+          "id": "D",
+          "prior": 1,
+          "initial": {
+            "大餐桌": 0.16,
+            "成组餐椅": 0.16,
+            "多人沙发": 0.16,
+            "相向座位": 0.16,
+            "连续留白": 0.16,
+            "家具靠墙": 0.16
+          }
+        }
+      ]
+    },
+    "terms": [
+      {
+        "id": "保留通道",
+        "feature": {
+          "kind": "isolated"
+        },
+        "weights": {
+          "通道保留": -1
+        }
+      },
+      {
+        "id": "用餐组靠墙",
+        "feature": {
+          "kind": "wall_fraction",
+          "items": [
+            "dining",
+            "left",
+            "right"
+          ]
+        },
+        "weights": {
+          "家具靠墙": 2.6
+        }
+      },
+      {
+        "id": "用餐留白",
+        "feature": {
+          "kind": "free_square",
+          "region": ["一层", "dine"]
+        },
+        "weights": {
+          "连续留白": 2.6
+        }
+      },
+      {
+        "id": "主通道步数",
+        "feature": {
+          "kind": "path",
+          "target": [18, 1, 11],
+          "baseline": 19
+        },
+        "weights": {
+          "通道保留": -0.65
+        }
+      },
+      {
+        "id": "椅背靠墙",
+        "feature": {
+          "kind": "wall_fraction",
+          "items": [
+            "reader"
+          ],
+          "back": true
+        },
+        "weights": {
+          "家具靠墙": 4
+        },
+        "bias": 1.35
+      },
+      {
+        "id": "会客靠墙",
+        "feature": {
+          "kind": "wall_fraction",
+          "items": ["sofaA", "sofaB"],
+          "back": true
+        },
+        "weights": {
+          "家具靠墙": 4
+        },
+        "bias": 1.35
+      },
+      {
+        "id": "会客区留白",
+        "feature": {
+          "kind": "free_square",
+          "region": ["一层", "live"]
+        },
+        "weights": {
+          "连续留白": 2.6
+        }
+      },
+      {
+        "id": "套组接触",
+        "feature": {
+          "kind": "contact",
+          "left": [
+            "sofaA",
+            "sofaB",
+            "tea"
+          ],
+          "right": ["cabinet", "radio"]
+        },
+        "weights": {},
+        "bias": -1.3
+      },
+      {
+        "id": "sit_left",
+        "feature": {
+          "kind": "relation",
+          "test": {
+            "id": "sit_left",
+            "kind": "faces",
+            "from": "left",
+            "to": "dining"
+          }
+        },
+        "weights": {
+          "成组餐椅": 4
+        }
+      },
+      {
+        "id": "sit_right",
+        "feature": {
+          "kind": "relation",
+          "test": {
+            "id": "sit_right",
+            "kind": "faces",
+            "from": "right",
+            "to": "dining"
+          }
+        },
+        "weights": {
+          "成组餐椅": 4
+        }
+      },
+      {
+        "id": "paired",
+        "feature": {
+          "kind": "relation",
+          "test": {
+            "id": "paired",
+            "kind": "opposed",
+            "a": "sofaA",
+            "b": "sofaB",
+            "min_gap": 5,
+            "max_gap": 5
+          }
+        },
+        "weights": {
+          "相向座位": 4
+        }
+      },
+      {
+        "id": "middle",
+        "feature": {
+          "kind": "relation",
+          "test": {
+            "id": "middle",
+            "kind": "between",
+            "item": "tea",
+            "a": "sofaA",
+            "b": "sofaB",
+            "min_distance": 2
+          }
+        },
+        "weights": {
+          "相向座位": 4
+        }
+      },
+      {
+        "id": "lamp_close",
+        "feature": {
+          "kind": "relation",
+          "test": {
+            "id": "lamp_close",
+            "kind": "near",
+            "a": "lamp",
+            "b": "bed",
+            "max": 1
+          }
+        },
+        "weights": {
+          "贴墙收纳": 4
+        }
+      },
+      {
+        "id": "阅读朝桌",
+        "feature": {
+          "kind": "relation",
+          "test": {
+            "id": "read_at_desk",
+            "kind": "faces",
+            "from": "reader",
+            "to": "desk"
+          }
+        },
+        "bias": 4,
+        "weights": {
+          "成组餐椅": 4
+        }
+      },
+      {
+        "id": "餐椅对坐",
+        "feature": {
+          "kind": "opposite_pairs",
+          "items": ["left", "right"]
+        },
+        "bias": 1.45
+      },
+      {
+        "id": "阅读椅规格",
+        "feature": {
+          "kind": "model",
+          "item": "reader",
+          "model": "linen_chair"
+        },
+        "weights": {
+          "成组餐椅": 4,
+          "连续留白": -2
+        }
+      }
+    ],
+    "pool": 3
+  }
+}
