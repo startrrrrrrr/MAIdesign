@@ -1,9 +1,0 @@
-{
-  "building_type": "residential",
-  "rooms": [
-    {"id":"living","bounds":[5,1,1,22,5,9],"function":"living"},
-    {"id":"kitchen","bounds":[24,1,1,32,5,9],"function":"kitchen"},
-    {"id":"bedroom","bounds":[5,7,1,22,11,9],"function":"bedroom"},
-    {"id":"bath","bounds":[24,7,1,32,11,9],"function":"bath"}
-  ]
-}
